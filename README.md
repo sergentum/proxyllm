@@ -16,8 +16,18 @@ that speaks the OpenAI API):
 - **Long-term memory (optional)** — facts about the user extracted from chats
   and added to later chats, in separate experts with editable prompts.
 
-One Go binary (~25 MB RAM idle), two SQLite files, an admin UI at `/ui`. No
+One Go binary (~25 MB RAM idle), three SQLite files, an admin UI at `/ui`. No
 external database, no JavaScript build.
+
+![Without ProxyLLM every client connects to every provider with its own key](images/1a-problem-providers.svg)
+
+![The same with MCP servers: every client adds every server with its own token](images/1b-problem-mcp.svg)
+
+![With ProxyLLM: one endpoint in between, keys and tokens stored once](images/2-solution.svg)
+
+![How memory reads and saves facts for one expert](images/3-memory.svg)
+
+![Experts: separate memories with their own prompts and boundaries](images/4-experts.svg)
 
 ## Quick start
 
