@@ -1,0 +1,35 @@
+{{define "content"}}
+{{template "memnav" .}}
+<div class="top">
+  <p class="lead small" style="margin:0">An expert is a helper with its own memory and prompts — one keeps general facts, another follows your emotional wellbeing, another your money. Its extraction prompt decides what of a message matters for its role; only its facts that are close to a message are added to a chat. API keys tick their experts on the <a href="/ui/access">Access</a> page: a ticked expert both learns from the key's chats and adds its facts to them.</p>
+  <div class="actions"><button class="primary" data-open="add-expert">{{icon "plus"}} New expert</button></div>
+</div>
+<table class="list" style="margin-top:1rem">
+  <thead><tr><th>Expert</th><th>Description</th><th class="num">Facts</th><th>Used by API keys</th><th>New keys</th><th></th></tr></thead>
+  <tbody>
+  {{range $b := .Experts}}
+  <tr>
+    <td><a href="/ui/memory/experts/{{$b.Name}}"><b>{{$b.Name}}</b></a></td>
+    <td class="wrap">{{if $b.Description}}{{$b.Description}}{{else}}<span class="muted">—</span>{{end}}</td>
+    <td class="num"><a href="/ui/memory/facts?expert={{$b.Name}}" data-tip="show the facts">{{index $.Counts $b.Name}}</a></td>
+    <td>{{range index $.KeysOf $b.Name}}<span class="badge">{{.}}</span> {{else}}<span class="muted">none</span>{{end}}</td>
+    <td>{{if $b.ForNewKeys}}<span data-tip="ticked for API keys created from now on">✓</span>{{else}}<span class="muted">—</span>{{end}}</td>
+    <td class="act"><a href="/ui/memory/experts/{{$b.Name}}" class="ib" data-tip="Prompts and numbers" aria-label="Edit">{{icon "edit"}}</a></td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+
+<dialog id="add-expert">
+  <form method="post" action="/ui/memory/experts">
+    <div class="dh"><h3>New expert</h3><button type="button" class="ib" data-close aria-label="Close">{{icon "x"}}</button></div>
+    <div class="db">
+      <label class="f"><span>Name</span><input type="text" name="name" placeholder="e.g. psy" pattern="[a-z0-9][a-z0-9_\-]{0,31}" required>
+        <span class="hint">a-z, 0-9, _ -</span></label>
+      <label class="f"><span>Description</span><input type="text" name="description" placeholder="optional"></label>
+      <span class="hint">Starts with the default English prompts; edit them afterwards (any language — facts are written in the user's language).</span>
+    </div>
+    <div class="df"><button type="button" data-close>Cancel</button><button class="primary">Create</button></div>
+  </form>
+</dialog>
+{{end}}

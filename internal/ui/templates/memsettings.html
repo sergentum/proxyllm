@@ -1,0 +1,141 @@
+{{define "content"}}
+{{template "memnav" .}}
+
+<div class="section">
+  <div class="bigsw">
+    <form method="post" action="/ui/memory/{{if .Settings.Enabled}}disable{{else}}enable{{end}}" {{if not .Settings.Enabled}}data-busy{{end}} style="display:flex" data-tip="{{if .Settings.Enabled}}Turn off (facts are kept){{else}}Turn on — both models are called once to check them{{end}}">
+      <button class="sw {{if .Settings.Enabled}}on{{end}}" aria-label="{{if .Settings.Enabled}}Turn memory off{{else}}Turn memory on{{end}}"></button>
+    </form>
+    <div>
+      <b>{{if .Settings.Enabled}}Memory is on{{else}}Memory is off{{end}}</b><br>
+      <span class="muted small">{{if .Settings.Enabled}}Both models answered when it was switched on and at the last save; chats of API keys with an expert get their facts.{{else}}ProxyLLM works as a plain proxy without it. Turning it on calls both models below once; it stays off if either fails.{{end}}</span>
+    </div>
+  </div>
+  {{with .Status}}
+  <dl class="stat">
+    <dt>Facts</dt><dd>{{.Facts}} — <a href="/ui/memory/facts">browse</a></dd>
+    <dt>Queue worker</dt><dd>{{if .WorkerRunning}}running since {{when .Started}}{{else}}<span class="bad">stopped</span>{{end}}</dd>
+    <dt>Waiting for extraction</dt><dd>{{.Singles}} single messages{{if .SinglesRetrying}} ({{.SinglesRetrying}} retrying){{end}}, {{len .Chats}} chat batches
+      {{if .Chats}}<details style="margin-top:.3rem"><summary class="muted small">show</summary>
+      <table class="list" style="margin-top:.4rem">
+        <thead><tr><th>Expert</th><th>Chat</th><th class="num">Messages</th><th>Last activity</th><th class="num">Attempts</th><th class="num">Extraction in</th></tr></thead>
+        <tbody>{{range $c := .Chats}}<tr><td>{{$c.Expert}}</td><td class="mono">{{$c.ChatID}}</td><td class="num">{{$c.Messages}}</td><td class="muted">{{when $c.LastActivity}}</td><td class="num">{{$c.Attempts}}</td><td class="num">{{dur $c.DueIn}}</td></tr>{{end}}</tbody>
+      </table></details>{{end}}</dd>
+    <dt>Problems since start</dt><dd>{{.TransportFailures}} failed model calls (retried later) · {{.FormatFailures}} batches skipped for invalid answers</dd>
+    {{if or .Reembed.Running .Reembed.Total}}<dt>Re-embedding</dt><dd>{{.Reembed.Done}} of {{.Reembed.Total}}{{if .Reembed.Running}} — running{{else if .Reembed.Error}} — <span class="bad">failed: {{.Reembed.Error}}</span>{{else}} — done {{when .Reembed.Finished}}{{end}}</dd>{{end}}
+    {{if .Stale}}<dt class="bad">Vectors</dt><dd><span class="bad">{{.Stale}} of {{.Facts}} facts have no vector from the current embedding model</span> — search misses them until <b>Re-embed all</b> (below).</dd>{{end}}
+  </dl>
+  {{end}}
+</div>
+
+<form method="post" action="/ui/memory/settings">
+<div class="fields two" style="max-width:980px;gap:0 1.2rem">
+<div class="section" style="margin-bottom:1.2rem">
+  <h3>Extraction</h3>
+  <p class="lead small">Turns chat messages into facts and merges them with the stored ones. Runs in the background, after the chat.</p>
+  <label class="f"><span>Provider (whose key is used)</span>
+    {{template "provsel" (dict "Name" "extract_via" "Value" .ExtractProvider "Providers" .Providers "Models" "extract-model")}}</label>
+  <label class="f"><span>Model</span>
+    {{template "modelsel" (dict "Name" "extract_model" "ID" "extract-model" "Value" .Settings.ExtractModel "Models" .ChatModels)}}
+    <span class="hint">Any chat model of that provider that can answer in JSON — disabled ones too (the Models filter is for clients).</span></label>
+</div>
+<div class="section" style="margin-bottom:1.2rem">
+  <h3>Embeddings</h3>
+  <p class="lead small">Turn facts and messages into vectors, to find the facts that relate to a message.</p>
+  <label class="f"><span>Provider (whose key is used)</span>
+    {{template "provsel" (dict "Name" "embed_via" "Value" .EmbedProvider "Providers" .Providers "Models" "embed-model")}}</label>
+  <label class="f"><span>Model</span>
+    {{template "modelsel" (dict "Name" "embed_model" "ID" "embed-model" "Value" .Settings.EmbedModel "Models" .EmbedModels)}}
+    <span class="hint">After changing it, run <b>Re-embed all</b> (below): stored vectors of another model are not comparable.</span></label>
+  <label class="f"><span>Min relevance</span>
+    <input type="number" name="min_relevance" value="{{num .Settings.MinRelevance}}" min="0" max="1" step="0.01" style="width:8rem">
+    <span class="hint">How similar (0–1) a non-core fact must be to the user's message to be added to the chat. The scale depends on the model: about 0.35 for OpenAI <code>text-embedding-3-small</code>, about 0.5 for Qwen3-Embedding with a query instruction. Search on the Facts tab shows the scores.</span></label>
+  <label class="f"><span>Query instruction</span>
+    <input type="text" name="query_instruction" value="{{.Settings.QueryInstruction}}" placeholder="empty — nothing is added">
+    <span class="hint">Used only when searching: the text is put in front of the user's message before it is embedded to find relevant facts (for the chat, the Facts search and the <code>search_facts</code> tool). Not used for extraction, not sent to a chat model, and stored facts are embedded without it. Empty by default; nothing is replaced. Only for embedding models trained with instructions, e.g. Qwen3-Embedding: <code>Instruct: Find facts about the user that help answer this message\nQuery: </code> (<code>\n</code> = line break). Leave empty for OpenAI models.</span></label>
+</div>
+</div>
+<div class="section">
+  <h3>Privacy</h3>
+  <label class="check" style="margin-top:0"><input type="checkbox" name="zdr" value="1" {{if .Settings.ZDR}}checked{{end}}> OpenRouter: send memory calls only to zero-data-retention providers</label>
+  <span class="hint" style="margin-bottom:.9rem">Adds <code>provider: {data_collection: deny, zdr: true}</code> to extraction and embedding calls. No effect on other providers. If memory calls keep timing out, the model may have no working ZDR provider at the moment.</span>
+</div>
+
+<div class="section">
+  <h3>Saving</h3>
+  <p class="lead small">When messages become facts. Per-expert numbers (min length, how many facts a chat gets) and the prompts are on the <a href="/ui/memory/experts">Experts</a> tab.</p>
+  <div class="fields">
+    <label class="f"><span>Batch size</span><input type="number" name="batch_size" value="{{.Settings.BatchSize}}" min="1" max="20">
+      <span class="hint">Messages of one chat extracted together.</span></label>
+    <label class="f"><span>Batch idle time, seconds</span><input type="number" name="batch_idle_seconds" value="{{num .Settings.BatchIdleSeconds}}" min="10" max="86400" step="any">
+      <span class="hint">A smaller batch is extracted after this much silence in the chat.</span></label>
+    <label class="f"><span>Max message length</span><input type="number" name="max_chars" value="{{.Settings.MaxChars}}" min="100" max="20000">
+      <span class="hint">Longer messages are not remembered (characters).</span></label>
+    <label class="f"><span>Max code share</span><input type="number" name="max_code_share" value="{{num .Settings.MaxCodeShare}}" min="0" max="1" step="0.05">
+      <span class="hint">Messages that are more code than this (0–1) are not remembered.</span></label>
+    <label class="f"><span>Max attempts</span><input type="number" name="max_attempts" value="{{.Settings.MaxAttempts}}" min="1" max="20">
+      <span class="hint">On failed model calls; then the batch is dropped.</span></label>
+  </div>
+</div>
+<div class="row" style="max-width:980px;margin-bottom:2.2rem">
+  <button class="primary">Save settings</button>
+  {{if .Settings.Enabled}}<span class="muted small">Saving checks both models again; memory turns off if one fails.</span>{{end}}
+  <span style="margin-left:auto"></span>
+  <button type="submit" form="reembed" data-tip="Recompute every fact's vector with the current embedding model">{{icon "refresh"}} Re-embed all</button>
+</div>
+</form>
+<form method="post" action="/ui/memory/reembed" id="reembed"></form>
+
+<div class="section" id="changes" style="padding-bottom:1.1rem">
+  <h3>Changes made by the model</h3>
+  <p class="lead small" style="margin-bottom:.8rem">What models changed through the built-in <b>admin</b> MCP server (ticked per API key on the <a href="/ui/access">Access</a> page): memory settings and experts. Revert restores the state before the change; reverting a created expert deletes it while it has no facts.</p>
+  {{if .Changes}}
+  <table class="list lastless">
+    <thead><tr><th class="num">#</th><th>When</th><th>API key</th><th>What</th><th>Changed</th><th></th></tr></thead>
+    <tbody>
+    {{range $c := .Changes}}
+    <tr {{if $c.Reverted}}class="off"{{end}}>
+      <td class="num">{{$c.ID}}</td>
+      <td class="muted">{{when $c.At}}</td>
+      <td>{{$c.Key}}</td>
+      <td>{{if eq $c.Target "settings"}}memory settings{{else}}{{$c.Target}}{{end}}</td>
+      <td class="wrap">{{$c.Summary}}</td>
+      <td class="act">{{if $c.Reverted}}<span class="muted">reverted</span>{{else}}<form method="post" action="/ui/memory/changes/{{$c.ID}}/revert" data-confirm="Revert change #{{$c.ID}}?"><button class="ib" data-tip="Revert: restore the state before this change" aria-label="Revert">{{icon "history"}}</button></form>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="muted small" style="margin:0">No changes by a model yet.</p>
+  {{end}}
+</div>
+<script>
+(() => {
+  // The model lists show only the models the chosen provider entry can call (same base URL).
+  document.querySelectorAll('select[data-models]').forEach(prov => {
+    const sel = document.getElementById(prov.dataset.models), all = [...sel.options].slice(1);
+    const sync = () => {
+      const url = prov.selectedOptions[0]?.dataset.url, keep = sel.value;
+      sel.replaceChildren(sel.options[0], ...all.filter(o => o.dataset.url === url));
+      sel.value = all.some(o => o.value === keep && o.dataset.url === url) ? keep : '';
+    };
+    prov.addEventListener('change', sync); sync();
+  });
+  // Turning memory on calls both models: show that it is working.
+  document.querySelector('form[data-busy]')?.addEventListener('submit', e => e.target.querySelector('button').classList.add('busy'));
+})();
+</script>
+{{end}}
+
+{{define "provsel"}}
+<select name="{{.Name}}" data-models="{{.Models}}">
+  {{range .Providers}}<option value="{{.Name}}" data-url="{{.BaseURL}}" {{if eq .Name $.Value}}selected{{end}}>{{.Name}}{{if .APIKey}} — key {{mask .APIKey}}{{else}} — no key{{end}}{{if not .Enabled}} (disabled){{end}}</option>{{end}}
+</select>
+{{end}}
+
+{{define "modelsel"}}
+<select name="{{.Name}}" id="{{.ID}}">
+  <option value="">— choose —</option>
+  {{range .Models}}<option value="{{.ID}}" data-url="{{.URL}}" {{if eq .ID $.Value}}selected{{end}}>{{.ID}}</option>{{end}}
+</select>
+{{end}}

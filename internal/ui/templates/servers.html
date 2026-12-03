@@ -1,0 +1,114 @@
+{{define "content"}}
+<div class="top">
+  <div class="actions"><button class="primary" data-open="add-server">{{icon "plus"}} Add server</button></div>
+</div>
+<p class="lead">The gateway serves the tools as <code>&lt;server&gt;-&lt;tool&gt;</code> on <code>/mcp</code> (every server the key may use) and <code>/mcp/&lt;server&gt;</code> (one server). Which key may use which server is set on the <a href="/ui/access">Access</a> page. A disabled server is gone for every key.{{if .MemoryOn}} The built-in server <code>memory</code> is granted there too.{{end}}</p>
+
+<table class="list">
+  <thead><tr><th></th><th>Name</th><th>URL</th><th>Token</th><th>Tools</th><th></th></tr></thead>
+  <tbody>
+  {{range $s := .Servers}}
+  <tr {{if not $s.Enabled}}class="off"{{end}}>
+    <td style="width:1%"><span class="dot {{if $s.Enabled}}ok{{end}}" data-tip="{{if $s.Enabled}}enabled{{else}}disabled{{end}}"></span></td>
+    <td><b>{{$s.Name}}</b></td>
+    <td><span class="mono trunc">{{$s.URL}}</span></td>
+    <td>{{if $s.Token}}<span class="mono">{{mask $s.Token}}</span>{{else}}<span class="muted">none</span>{{end}}</td>
+    <td>{{if $s.DisabledTools}}<a href="#" data-open="edit-server-{{$s.ID}}" data-tip="{{join $s.DisabledTools ", "}}">{{len $s.DisabledTools}} off</a>{{else}}<span class="muted">all</span>{{end}}</td>
+    <td class="act">
+      <form method="post" action="/ui/servers/{{$s.ID}}/probe" data-ajax><button class="ib" data-tip="Test: connect and list tools" aria-label="Test">{{icon "pulse"}}</button></form>
+      <button class="ib" data-open="edit-server-{{$s.ID}}" data-tip="Edit" aria-label="Edit">{{icon "edit"}}</button>
+      <form method="post" action="/ui/servers/{{$s.ID}}/toggle">
+        <input type="hidden" name="enabled" value="{{if $s.Enabled}}0{{else}}1{{end}}">
+        <button class="ib {{if $s.Enabled}}on{{end}}" data-tip="{{if $s.Enabled}}Disable for every key{{else}}Enable{{end}}" aria-label="{{if $s.Enabled}}Disable{{else}}Enable{{end}}">{{icon "power"}}</button>
+      </form>
+      <form method="post" action="/ui/servers/{{$s.ID}}/delete" data-confirm="Delete MCP server {{$s.Name}}?"><button class="ib danger" data-tip="Delete" aria-label="Delete">{{icon "trash"}}</button></form>
+    </td>
+  </tr>
+  {{else}}
+  <tr><td colspan="6" class="empty">No servers yet — <a href="#" data-open="add-server">add one</a>.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+
+<dialog id="add-server">
+  <form method="post" action="/ui/servers">
+    <div class="dh"><h3>Add MCP server</h3><button type="button" class="ib" data-close aria-label="Close">{{icon "x"}}</button></div>
+    <div class="db">
+      <input type="hidden" name="enabled" value="1">
+      <label class="f"><span>Name</span><input type="text" name="name" placeholder="e.g. paperless" pattern="[a-z0-9_]{1,32}" required>
+        <span class="hint">a-z, 0-9, _ — the tools appear as <code>name-tool</code></span></label>
+      <label class="f"><span>URL</span><input type="url" name="url" placeholder="http://host:port/mcp" required>
+        <span class="hint">Streamable HTTP endpoint</span></label>
+      <label class="f"><span>Bearer token</span><input type="password" name="token" placeholder="optional" autocomplete="off"></label>
+    </div>
+    <div class="df"><button type="button" data-close>Cancel</button><button class="primary">Add</button></div>
+  </form>
+</dialog>
+
+{{range $s := .Servers}}
+<dialog id="edit-server-{{$s.ID}}" class="wide">
+  <form method="post" action="/ui/servers">
+    <div class="dh"><h3>Edit {{$s.Name}}</h3><button type="button" class="ib" data-close aria-label="Close">{{icon "x"}}</button></div>
+    <div class="db">
+      <input type="hidden" name="id" value="{{$s.ID}}">
+      <input type="hidden" name="enabled" value="{{if $s.Enabled}}1{{else}}0{{end}}">
+      <label class="f"><span>Name</span><input type="text" name="name" value="{{$s.Name}}" pattern="[a-z0-9_]{1,32}" required></label>
+      <label class="f"><span>URL</span><input type="url" name="url" value="{{$s.URL}}" required></label>
+      <label class="f"><span>Bearer token</span><input type="password" name="token" placeholder="{{if $s.Token}}{{mask $s.Token}} — empty keeps it{{else}}none{{end}}" autocomplete="off"></label>
+      {{if $s.Token}}<label class="check"><input type="checkbox" name="clear_token" value="1"> Remove the token</label>{{end}}
+      <div class="f tools" data-tools="/ui/servers/{{$s.ID}}/tools">
+        <span>Tools</span>
+        <div class="row">
+          <button type="button" data-fetch-tools>{{icon "refresh"}} Fetch tools</button>
+          <span class="muted tsum">{{if $s.DisabledTools}}{{len $s.DisabledTools}} switched off: {{join $s.DisabledTools ", "}}{{else}}all on{{end}}</span>
+        </div>
+        <span class="hint">A tool switched off is not offered to any key; tools the server adds later are on. Every tool a client gets is sent to the model with each message.</span>
+        <div class="toolbox" hidden></div>
+      </div>
+    </div>
+    <div class="df"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
+  </form>
+</dialog>
+{{end}}
+
+<style>
+  dialog.wide { width: min(880px, 94vw); }
+  .toolbox { max-height: 48vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: .5rem; }
+  .toolbox table { margin: 0; width: 100%; }
+  .toolbox td.d { white-space: normal; color: var(--muted); font-size: 12.5px; }
+  .toolbox thead th { position: sticky; top: 0; background: var(--bg); }
+</style>
+<script>
+(() => {
+  // "Fetch tools" lists the server's tools in its dialog; the ticks are saved with the form.
+  const esc = t => { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; };
+  const sum = box => {
+    const rows = [...box.querySelectorAll('tbody tr')], on = rows.filter(r => r.querySelector('input[name=tool_on]').checked);
+    const tok = on.reduce((n, r) => n + +r.dataset.tokens, 0), all = rows.reduce((n, r) => n + +r.dataset.tokens, 0);
+    box.closest('.tools').querySelector('.tsum').textContent = `${on.length} of ${rows.length} on · ≈${tok.toLocaleString()} of ${all.toLocaleString()} tokens per message`;
+    const head = box.querySelector('thead input');
+    head.checked = on.length === rows.length; head.indeterminate = on.length > 0 && on.length < rows.length;
+  };
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-fetch-tools]');
+    if (!b) return;
+    const wrap = b.closest('.tools'), box = wrap.querySelector('.toolbox');
+    b.classList.add('busy');
+    fetch(wrap.dataset.tools, { headers: { Accept: 'application/json' } })
+      .then(r => r.ok ? r.json() : Promise.reject(new Error('status ' + r.status)))
+      .then(j => {
+        if (!j.ok) { toast(j.message, false); return; }
+        box.innerHTML = '<input type="hidden" name="tools_listed" value="1"><table class="list"><thead><tr><th style="width:1%"><input type="checkbox" aria-label="All tools"></th><th>Tool</th><th class="num">≈ tokens</th><th>Description</th></tr></thead><tbody>' +
+          j.tools.map(t => `<tr data-tokens="${t.tokens}"><td><input type="hidden" name="tool" value="${esc(t.name)}"><input type="checkbox" name="tool_on" value="${esc(t.name)}" ${t.enabled ? 'checked' : ''} aria-label="${esc(t.name)}"></td><td class="mono">${esc(t.name)}</td><td class="num">${t.tokens.toLocaleString()}</td><td class="d">${esc(t.description || '')}</td></tr>`).join('') +
+          '</tbody></table>';
+        box.hidden = false;
+        box.querySelector('thead input').onchange = ev => { box.querySelectorAll('input[name=tool_on]').forEach(c => c.checked = ev.target.checked); sum(box); };
+        box.addEventListener('change', ev => { if (ev.target.name === 'tool_on') sum(box); });
+        sum(box);
+      })
+      .catch(err => toast('Request failed: ' + err.message, false))
+      .finally(() => b.classList.remove('busy'));
+  });
+})();
+</script>
+{{end}}

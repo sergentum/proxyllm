@@ -1,0 +1,26 @@
+{{define "content"}}
+{{template "memnav" .}}
+<h2 style="margin-bottom:.4rem">Fact</h2>
+<p class="muted"><code>{{.ID}}</code> (short id <code>{{shortID .ID}}</code>) in expert <code>{{.Expert}}</code> — {{if .Exists}}exists{{if .Fact.Core}}, core{{end}}{{else}}deleted{{end}}.</p>
+{{if .Exists}}<form method="post" action="/ui/memory/facts/{{.ID}}/edit" class="section">
+  <label class="f"><span>Text</span><textarea name="text" rows="3" maxlength="1500" required>{{.Fact.Text}}</textarea>
+    <span class="hint">Saved exactly as written (no extraction); the fact gets a new vector and the change goes into its history.</span></label>
+  <button class="primary">Save fact</button>
+</form>{{end}}
+<h3>History</h3>
+<table class="list">
+  <thead><tr><th>When</th><th>Event</th><th>Before</th><th>After</th></tr></thead>
+  {{range $e := .Events}}
+  <tr>
+    <td class="num">{{when $e.At}}</td>
+    <td>{{$e.Event}}</td>
+    <td class="wrap">{{$e.Old}}</td>
+    <td class="wrap">{{$e.New}}</td>
+  </tr>
+  {{else}}
+  <tr><td colspan="4" class="muted">No history</td></tr>
+  {{end}}
+</table>
+{{if .Exists}}<form method="post" action="/ui/memory/facts/{{.ID}}/delete" class="inline"><button class="danger">Delete fact</button></form>{{end}}
+<p><a href="/ui/memory/facts?expert={{.Expert}}">← back to the facts</a></p>
+{{end}}

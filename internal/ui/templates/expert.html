@@ -1,0 +1,63 @@
+{{define "content"}}
+{{template "memnav" .}}
+{{with .Expert}}
+<div class="top" style="max-width:980px">
+  <h2>Expert {{.Name}}</h2>
+  <span class="muted" style="margin-left:.5rem">{{$.Facts}} facts — <a href="/ui/memory/facts?expert={{.Name}}">browse</a></span>
+  <div class="actions"><a href="/ui/memory/experts">← all experts</a></div>
+</div>
+<form method="post" action="/ui/memory/experts/{{.Name}}" style="margin-top:1rem">
+<div class="section">
+  <h3>Recall</h3>
+  <p class="lead small">What a chat of this expert gets in its system prompt, and which messages are remembered.</p>
+  <div class="fields">
+    <label class="f" style="grid-column:1/-1"><span>Description</span><input type="text" name="description" value="{{.Description}}" placeholder="optional"></label>
+    <label class="check" style="grid-column:1/-1"><input type="checkbox" name="for_new_keys" value="1" {{if .ForNewKeys}}checked{{end}}> Tick for new API keys
+      <span class="muted small">— keys created from now on get this expert; existing keys keep their choice (Access page)</span></label>
+    <label class="f"><span>Core facts</span><input type="number" name="core_max" value="{{.CoreMax}}" min="0" max="200">
+      <span class="hint">Core facts ("remember …" or marked by hand) added to every chat, at most.</span></label>
+    <label class="f"><span>Recent facts</span><input type="number" name="recent_n" value="{{.RecentN}}" min="0" max="50">
+      <span class="hint">Newest facts added to every chat.</span></label>
+    <label class="f"><span>Relevant facts</span><input type="number" name="top_k" value="{{.TopK}}" min="0" max="50">
+      <span class="hint">Facts closest to the user's message, at most — only those above the min relevance (Memory → Settings → Embeddings).</span></label>
+    <label class="f"><span>Min message length</span><input type="number" name="min_chars" value="{{.MinChars}}" min="1" max="1000">
+      <span class="hint">Shorter messages are not remembered, unless they say "remember" or answer the assistant.</span></label>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Prompts</h3>
+  <label class="f"><span>Chat prompt</span><textarea name="chat_prompt" required>{{.ChatPrompt}}</textarea>
+    <span class="hint">Put before the facts in the system prompt. The facts follow under "Core facts:", "Recent facts:" and "May relate to the current message:", each with its date.</span></label>
+  <button name="reset" value="chat" formnovalidate>Reset to default</button>
+
+  <label class="f" style="margin-top:1.2rem"><span>Extraction prompt</span><textarea name="extract_prompt" class="tall" required>{{.ExtractPrompt}}</textarea>
+    <span class="hint">Turns the user's messages into facts: what to extract, what not, how to word facts, examples.</span></label>
+  <details style="margin-bottom:.6rem"><summary class="muted small">Always appended by ProxyLLM (fixed)</summary><pre class="fixed">{{$.ExtractFormat}}</pre></details>
+  <button name="reset" value="extract" formnovalidate>Reset to default</button>
+
+  <label class="f" style="margin-top:1.2rem"><span>Update prompt</span><textarea name="update_prompt" class="tall" required>{{.UpdatePrompt}}</textarea>
+    <span class="hint">How new facts are merged with the stored ones closest to them: add, update (one entry per subject), delete or keep.</span></label>
+  <details style="margin-bottom:.6rem"><summary class="muted small">Always appended by ProxyLLM (fixed; the memories and facts are filled in)</summary><pre class="fixed">{{$.UpdateFormat}}</pre></details>
+  <button name="reset" value="update" formnovalidate>Reset to default</button>
+  <p></p>
+</div>
+<div class="row" style="max-width:980px">
+  <button class="primary">Save expert</button>
+  <span style="margin-left:auto"></span>
+  <button type="button" class="danger" data-open="delete-expert">{{icon "trash"}} Delete expert</button>
+</div>
+</form>
+
+<dialog id="delete-expert">
+  <form method="post" action="/ui/memory/experts/{{.Name}}/delete">
+    <div class="dh"><h3>Delete expert {{.Name}}</h3><button type="button" class="ib" data-close aria-label="Close">{{icon "x"}}</button></div>
+    <div class="db">
+      <p style="margin-top:0">{{if $.Facts}}Its {{$.Facts}} facts are deleted too. {{end}}API keys using it get no memory.</p>
+      {{if $.Facts}}<label class="f"><span>Type {{.Name}} to confirm</span><input type="text" name="confirm" required autocomplete="off"></label>{{end}}
+    </div>
+    <div class="df"><button type="button" data-close>Cancel</button><button class="primary" style="background:var(--bad);border-color:var(--bad)">Delete</button></div>
+  </form>
+</dialog>
+{{end}}
+{{end}}

@@ -1,0 +1,105 @@
+{{define "content"}}
+<style>
+  .callfilter { flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+  .jr { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; padding: .7rem 1rem; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 1rem; }
+  .jr form { display: flex; align-items: center; gap: .6rem; margin: 0; }
+  .call { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 1rem; }
+  .call.err { border-color: #dc262666; }
+  .ch { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; padding: .5rem .9rem; border-bottom: 1px solid var(--line); background: var(--soft); border-radius: 10px 10px 0 0; font-size: 13px; }
+  .ch .model { font-weight: 600; }
+  .ch .sp { flex: 1; }
+  .ch .num { font-variant-numeric: tabular-nums; }
+  .info { position: relative; cursor: default; display: inline-flex; color: var(--muted); }
+  .info .box { display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; background: var(--bg); border: 1px solid var(--line2);
+    border-radius: 8px; box-shadow: 0 10px 30px #0003; padding: .6rem .8rem; min-width: 22rem; color: var(--fg); }
+  .info:hover .box { display: block; }
+  .info dl { display: grid; grid-template-columns: auto 1fr; gap: .2rem .8rem; margin: 0; font-size: 12.5px; }
+  .info dt { color: var(--muted); }
+  .info dd { margin: 0; word-break: break-all; }
+  .cb { display: grid; grid-template-columns: 1fr 1fr; }
+  .cb > div { padding: .6rem .9rem; min-width: 0; }
+  .cb > div + div { border-left: 1px solid var(--line); }
+  .cb h4 { margin: 0 0 .4rem; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+  .m { margin-bottom: .5rem; }
+  .m .r { font-size: 11.5px; font-weight: 600; color: var(--muted); margin-bottom: .1rem; }
+  .m.system .r { color: #a16207; } .m.user .r { color: var(--accent); } .m.tool .r { color: #7c3aed; }
+  .m pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12.5px; background: var(--soft); border-radius: 6px; padding: .45rem .6rem;
+    max-height: 9.5em; overflow: hidden; position: relative; }
+  .m pre.more { cursor: pointer; }
+  .m pre.more::after { content: "click to show all"; position: absolute; right: 0; bottom: 0; left: 0; padding: 1.2em .6rem .2rem; text-align: right;
+    font-size: 11px; color: var(--accent); background: linear-gradient(transparent, var(--bg) 70%); }
+  .m pre.open { max-height: none; }
+  .m pre.open::after { display: none; }
+  details.params summary { font-size: 11.5px; color: var(--muted); cursor: pointer; }
+  .notext { color: var(--muted); font-size: 13px; padding: .6rem .9rem; }
+</style>
+
+<div class="jr">
+  <form method="post" action="/ui/logs/settings">
+    <label class="check" style="margin:0"><input type="checkbox" name="enabled" value="1" {{if .Enabled}}checked{{end}}> <b>Keep texts</b> of requests and responses</label>
+    <label class="row" style="gap:.3rem;margin:0">for <input type="number" name="keep_days" value="{{.KeepDays}}" min="0" max="3650" style="width:5rem"> days</label>
+    <button>Save</button>
+  </form>
+  <span class="muted small" style="flex:1">{{if .Enabled}}Every model call is written with what was sent and what came back (images as a mark, at most 2 MB a side). Anyone with access to this UI can read them.{{else}}Off: only what calls cost is recorded (see <a href="/ui/costs">Costs</a>); turn on to see what was sent and received.{{end}}</span>
+  <form method="post" action="/ui/logs/texts/delete" data-confirm="Delete every stored text? Costs are kept."><button class="danger">Delete all texts</button></form>
+</div>
+
+{{template "callfilter" .}}
+
+{{range $c := .Calls}}
+<div class="call {{if $c.Failed}}err{{end}}">
+  <div class="ch">
+    <span class="mono">{{stamp $c.Start}}</span>
+    <span class="badge {{if eq $c.Purpose "chat"}}blue{{end}}">{{$c.Purpose}}</span>
+    <span class="model">{{$c.Model}}</span>
+    <span>{{if $c.KeyID}}{{$c.KeyName}}{{else}}<span class="muted">system</span>{{end}}</span>
+    {{if $c.Experts}}<span class="muted">experts: {{join $c.Experts ", "}}</span>{{end}}
+    {{if $c.ChatID}}<a href="/ui/logs?chat={{$c.ChatID}}" class="muted" data-tip="every call of this chat">chat {{printf "%.8s" $c.ChatID}}</a>{{end}}
+    <span class="sp"></span>
+    {{if $c.Failed}}<span class="bad">{{if $c.Error}}{{$c.Error}}{{else}}status {{$c.Status}}{{end}}</span>{{end}}
+    <span class="num">{{ms $c.Duration}}</span>
+    <span class="num muted">{{$c.PromptTokens}} → {{$c.CompletionTokens}} tok</span>
+    <span class="num"><b>{{usd $c.Cost $c.CostSource}}</b></span>
+    <span class="info" aria-label="Details">{{icon "info"}}
+      <span class="box"><dl>
+        <dt>Call</dt><dd>#{{$c.ID}} — <a href="/ui/logs?id={{$c.ID}}">link</a></dd>
+        <dt>Provider</dt><dd>{{$c.Provider}}</dd>
+        <dt>Provider model</dt><dd>{{$c.Upstream}}</dd>
+        <dt>Endpoint</dt><dd>{{$c.Endpoint}}{{if $c.Stream}} (stream){{end}}</dd>
+        <dt>HTTP status</dt><dd>{{if $c.Status}}{{$c.Status}}{{else}}—{{end}}</dd>
+        {{if $c.Stream}}<dt>First token</dt><dd>{{ms $c.TTFB}}</dd>{{end}}
+        <dt>Duration</dt><dd>{{ms $c.Duration}}</dd>
+        <dt>Tokens</dt><dd>{{$c.PromptTokens}} prompt + {{$c.CompletionTokens}} completion</dd>
+        <dt>Cost</dt><dd>{{usd $c.Cost $c.CostSource}}{{if eq $c.CostSource "provider"}} (from the provider){{else if eq $c.CostSource "estimate"}} (tokens × model price){{else}} (unknown){{end}}</dd>
+        <dt>API key</dt><dd>{{if $c.KeyID}}{{$c.KeyName}}{{else}}— (ProxyLLM itself){{end}}</dd>
+        {{if $c.ChatID}}<dt>Chat</dt><dd class="mono">{{$c.ChatID}}</dd>{{end}}
+        {{if $c.Experts}}<dt>Experts</dt><dd>{{join $c.Experts ", "}}</dd>{{end}}
+      </dl></span></span>
+  </div>
+  {{if $c.HasText}}
+  <div class="cb">
+    <div><h4>Sent</h4>
+      {{range $c.In}}<div class="m {{.Role}}"><div class="r">{{.Role}}</div><pre>{{.Text}}</pre></div>{{end}}
+      {{if $c.Params}}<details class="params"><summary>parameters</summary><div class="m"><pre class="open">{{$c.Params}}</pre></div></details>{{end}}
+    </div>
+    <div><h4>Received</h4>
+      {{range $c.Out}}<div class="m"><div class="r">{{.Role}}</div><pre>{{.Text}}</pre></div>{{else}}<span class="muted small">nothing</span>{{end}}
+    </div>
+  </div>
+  {{else}}<div class="notext">No texts for this call: the journal was off{{if $.Enabled}}, or they were older than {{$.KeepDays}} days{{end}}.</div>{{end}}
+</div>
+{{else}}
+<p class="empty">No calls{{if .First}} match the filter{{end}}.</p>
+{{end}}
+
+{{template "callpager" .}}
+
+<script>
+  document.querySelectorAll('.m pre:not(.open)').forEach(p => {
+    if (p.scrollHeight > p.clientHeight + 4) {
+      p.classList.add('more');
+      p.addEventListener('click', () => { p.classList.add('open'); p.classList.remove('more'); }, { once: true });
+    }
+  });
+</script>
+{{end}}

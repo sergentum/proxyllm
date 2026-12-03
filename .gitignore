@@ -1,0 +1,23 @@
+# Private: plans and notes, deploy notes for my own servers, scripts for my setup
+docs/
+scripts/
+secrets/
+plans/
+
+# Local secrets (.env is committed: compose variables only, no secrets)
+*.local
+
+# Build output
+dist/
+/proxyllm
+
+# Runtime data (SQLite)
+*.db
+*.db-*
+data/
+
+# IDE and OS
+.idea/
+.vscode/
+.DS_Store
+._*

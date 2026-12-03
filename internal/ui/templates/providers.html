@@ -1,0 +1,95 @@
+{{define "content"}}
+<div class="top">
+  <div class="actions">
+    {{if .Providers}}<form method="post" action="/ui/providers/refresh"><button data-tip="Fetch the model lists of all enabled providers">{{icon "refresh"}} Refresh all</button></form>{{end}}
+    <button class="primary" data-open="add-provider">{{icon "plus"}} Add provider</button>
+  </div>
+</div>
+<p class="lead">Each row is one API endpoint with one key. Clients call a model by its name on the <a href="/ui/models">Models</a> page: the provider's model prefix (if any) + the provider's model id. The same service can be added again with another key, e.g. an OpenRouter key only for memory calls (Memory → Settings).</p>
+
+<table class="list">
+  <thead><tr><th></th><th>Name</th><th>Type</th><th>Base URL</th><th>API key</th><th>Prefix</th><th class="num">Models</th><th>Fetched</th><th></th></tr></thead>
+  <tbody>
+  {{range $p := .Providers}}{{$c := index $.Counts $p.ID}}
+  <tr {{if not $p.Enabled}}class="off"{{end}}>
+    <td style="width:1%"><span class="dot {{if not $p.Enabled}}{{else if $p.LastError}}bad{{else}}ok{{end}}" data-tip="{{if not $p.Enabled}}disabled{{else if $p.LastError}}last fetch failed{{else}}enabled{{end}}"></span></td>
+    <td><b>{{$p.Name}}</b></td>
+    <td>{{if eq $p.Type "openrouter"}}OpenRouter{{else}}OpenAI-compatible{{end}}</td>
+    <td><span class="mono trunc muted">{{$p.BaseURL}}</span></td>
+    <td>{{if $p.APIKey}}<span class="mono">{{mask $p.APIKey}}</span>{{else}}<span class="muted">none</span>{{end}}</td>
+    <td>{{if $p.ModelPrefix}}<span class="mono">{{$p.ModelPrefix}}/</span>{{else}}<span class="muted">—</span>{{end}}</td>
+    <td class="num"><a href="/ui/models?provider={{$p.ID}}" data-tip="enabled / all — show them">{{$c.Usable}} / {{$c.Total}}</a></td>
+    <td>{{if $p.LastError}}<span class="bad" data-tip="{{$p.LastError}}">{{icon "alert"}} failed</span>{{else if $p.FetchedAt.IsZero}}<span class="muted">never</span>{{else}}<span class="muted">{{when $p.FetchedAt}}</span>{{end}}</td>
+    <td class="act">
+      <form method="post" action="/ui/providers/{{$p.ID}}/refresh"><button class="ib" data-tip="Refresh models" aria-label="Refresh models">{{icon "refresh"}}</button></form>
+      <button class="ib" data-open="edit-provider-{{$p.ID}}" data-tip="Edit" aria-label="Edit">{{icon "edit"}}</button>
+      <form method="post" action="/ui/providers/{{$p.ID}}/toggle">
+        <input type="hidden" name="enabled" value="{{if $p.Enabled}}0{{else}}1{{end}}">
+        <button class="ib {{if $p.Enabled}}on{{end}}" data-tip="{{if $p.Enabled}}Disable (its models disappear for clients){{else}}Enable{{end}}" aria-label="{{if $p.Enabled}}Disable{{else}}Enable{{end}}">{{icon "power"}}</button>
+      </form>
+      <form method="post" action="/ui/providers/{{$p.ID}}/delete" data-confirm="Delete provider {{$p.Name}} and its {{$c.Total}} models?"><button class="ib danger" data-tip="Delete" aria-label="Delete">{{icon "trash"}}</button></form>
+    </td>
+  </tr>
+  {{else}}
+  <tr><td colspan="9" class="empty">No providers yet — <a href="#" data-open="add-provider">add one</a>.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+
+<dialog id="add-provider">
+  <form method="post" action="/ui/providers">
+    <div class="dh"><h3>Add provider</h3><button type="button" class="ib" data-close aria-label="Close">{{icon "x"}}</button></div>
+    <div class="db">
+      <label class="f"><span>Type</span>
+        <select name="type" data-switch>
+          <option value="openrouter">OpenRouter — hundreds of models with one key</option>
+          <option value="openai">OpenAI-compatible — Ollama, LM Studio, vLLM, llama.cpp, OpenAI, Groq…</option>
+        </select>
+      </label>
+      <fieldset data-when="openrouter">
+        <label class="f"><span>Name</span><input type="text" name="name" value="openrouter" required>
+          <span class="hint">a-z, 0-9, _ . - — e.g. <code>openrouter</code>, <code>openrouter-memory</code></span></label>
+        <label class="f"><span>API key</span><input type="password" name="api_key" placeholder="sk-or-…" autocomplete="off" required>
+          <span class="hint">from <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai/keys</a></span></label>
+        <label class="f"><span>Model prefix</span><input type="text" name="model_prefix" placeholder="none">
+          <span class="hint">empty: clients see OpenRouter's own names, e.g. <code>deepseek/deepseek-v4.1-flash</code>. A second OpenRouter key without a prefix adds no models for clients (the names exist already) — fine for a key used only by memory.</span></label>
+      </fieldset>
+      <fieldset data-when="openai" hidden disabled>
+        <label class="f"><span>Name</span><input type="text" name="name" placeholder="e.g. ollama" required></label>
+        <label class="f"><span>Base URL</span><input type="url" name="base_url" placeholder="http://host.docker.internal:11434/v1" required>
+          <span class="hint">serves <code>/models</code> and <code>/chat/completions</code>; Ollama on the Docker host: <code>http://host.docker.internal:11434/v1</code></span></label>
+        <label class="f"><span>API key</span><input type="password" name="api_key" placeholder="if the server needs one" autocomplete="off"></label>
+        <label class="f"><span>Model prefix</span><input type="text" name="model_prefix" placeholder="default: the provider name">
+          <span class="hint">clients see e.g. <code>ollama/llama3.2:3b</code>, so names never clash with other providers</span></label>
+      </fieldset>
+      <label class="check"><input type="checkbox" name="new_models_enabled" value="1"> Models that appear later start enabled</label>
+      <span class="hint muted small">All models are enabled on the first fetch.</span>
+    </div>
+    <div class="df"><button type="button" data-close>Cancel</button><button class="primary">Add and fetch models</button></div>
+  </form>
+</dialog>
+
+{{range $p := .Providers}}
+<dialog id="edit-provider-{{$p.ID}}">
+  <form method="post" action="/ui/providers">
+    <div class="dh"><h3>Edit {{$p.Name}}</h3><button type="button" class="ib" data-close aria-label="Close">{{icon "x"}}</button></div>
+    <div class="db">
+      <input type="hidden" name="id" value="{{$p.ID}}">
+      <input type="hidden" name="type" value="{{$p.Type}}">
+      <input type="hidden" name="enabled" value="{{if $p.Enabled}}1{{else}}0{{end}}">
+      <label class="f"><span>Name</span><input type="text" name="name" value="{{$p.Name}}" required></label>
+      {{if eq $p.Type "openrouter"}}<input type="hidden" name="base_url" value="{{$p.BaseURL}}">
+      {{else}}<label class="f"><span>Base URL</span><input type="url" name="base_url" value="{{$p.BaseURL}}" required></label>{{end}}
+      <label class="f"><span>API key</span><input type="password" name="api_key" placeholder="{{if $p.APIKey}}{{mask $p.APIKey}} — empty keeps it{{else}}none{{end}}" autocomplete="off"></label>
+      {{if $p.APIKey}}<label class="check"><input type="checkbox" name="clear_key" value="1"> Remove the key</label>{{end}}
+      <label class="f"><span>Model prefix</span><input type="text" name="model_prefix" value="{{$p.ModelPrefix}}" placeholder="none">
+        <span class="hint">changing it renames all of this provider's models for clients</span></label>
+      <label class="check"><input type="checkbox" name="new_models_enabled" value="1" {{if $p.NewModelsEnabled}}checked{{end}}> Models that appear later start enabled</label>
+    </div>
+    <div class="df"><button type="button" data-close>Cancel</button><button class="primary">Save and refresh</button></div>
+  </form>
+</dialog>
+
+
+{{end}}
+{{end}}

@@ -1,0 +1,411 @@
+{{define "content"}}
+<style>
+  .ovbar { display: flex; align-items: center; gap: 1rem; margin-bottom: .4rem; flex-wrap: wrap; }
+  .ovbar .legend { display: flex; gap: .9rem; color: var(--muted); font-size: 12.5px; }
+  .ovbar .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: .35rem; vertical-align: -1px; }
+  .ovbar .legend .l-ok::before { background: var(--ok); }
+  .ovbar .legend .l-bad::before { background: var(--bad); }
+  .ovbar .legend .l-off::before { background: #9ca3af; }
+  .ovbar .right { margin-left: auto; display: flex; align-items: center; gap: .6rem; color: var(--muted); font-size: 12.5px; }
+
+  .graph { position: relative; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; padding: 0; margin: .6rem 0 1rem; }
+  .graph .canvas { position: relative; min-width: 1180px; }
+  .graph svg { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+  .graph .colhead { position: absolute; top: 14px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+  .graph .frame { position: absolute; border-radius: 14px; pointer-events: none; }
+  .graph .frame.outer { border: 1.5px solid var(--line2); background: #2563eb08; }
+  .graph .frame.inner { border: 1px dashed var(--line2); border-radius: 10px; background: var(--bg); }
+  .graph .frame .ft { position: absolute; top: 7px; left: 12px; font-size: 11.5px; font-weight: 600; color: var(--muted); letter-spacing: .03em; }
+  .graph .frame.outer > .ft { text-transform: uppercase; letter-spacing: .06em; color: var(--fg); opacity: .7; }
+  .graph .grouphead { position: absolute; font-size: 11px; color: var(--muted); }
+
+  .node { position: absolute; width: 172px; padding: .5rem .65rem .55rem; border-radius: 10px; border: 1.5px solid; cursor: pointer;
+    background: var(--bg); transition: opacity .15s, box-shadow .15s; }
+  .node::before { content: ""; position: absolute; inset: 0; border-radius: 8.5px; pointer-events: none; }
+  .node .t { font-weight: 600; display: flex; align-items: center; gap: .4rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; }
+  .node .t .d { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+  .node .s { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; }
+  .node .r { font: 11.5px/1.45 ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); white-space: pre; overflow: hidden; text-overflow: ellipsis; position: relative; }
+  .node .r:first-of-type { margin-top: .25rem; padding-top: .25rem; border-top: 1px solid var(--line); }
+  .node .p { font-size: 11.5px; color: var(--bad); margin-top: .2rem; position: relative; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .node.ok { border-color: #16a34a99; } .node.ok::before { background: #16a34a14; } .node.ok .d { background: var(--ok); }
+  .node.bad { border-color: #dc2626cc; } .node.bad::before { background: #dc26261a; } .node.bad .d { background: var(--bad); }
+  .node.off { border-color: #9ca3af88; border-style: dashed; } .node.off .t { opacity: .7; } .node.off .d { background: #9ca3af; }
+  .node.wait { border-color: #9ca3af88; } .node.wait .d { background: #9ca3af; animation: ovpulse 1s infinite alternate; }
+  .node.off .p, .node.wait .p { color: var(--muted); }
+  .node:hover, .node.sel { box-shadow: 0 0 0 3px #2563eb40; }
+  .graph.focus .node:not(.hl) { opacity: .28; }
+  @keyframes ovpulse { from { opacity: .25; } to { opacity: 1; } }
+
+  .graph path { fill: none; stroke-width: 1.6; transition: opacity .15s; }
+  .graph path.ok { stroke: #16a34a; opacity: .5; }
+  .graph path.bad { stroke: var(--bad); opacity: .7; stroke-dasharray: 5 4; }
+  .graph path.off, .graph path.wait { stroke: #9ca3af; opacity: .5; stroke-dasharray: 3 4; }
+  .graph text { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: Canvas; stroke-width: 4px; stroke-linejoin: round; }
+  .graph.focus path:not(.hl), .graph.focus text:not(.hl) { opacity: .08; }
+  .graph.focus path.hl { opacity: 1; stroke-width: 2.2; stroke-dasharray: 6 5; animation: ovflow .6s linear infinite; }
+  @keyframes ovflow { to { stroke-dashoffset: -11; } }
+
+  .graph text.lbl { font-size: 10.5px; }
+  .ovpop { position: absolute; z-index: 10; width: 320px; padding: .7rem .9rem; border: 1px solid var(--line2); border-radius: 10px;
+    background: var(--bg); box-shadow: 0 8px 28px #0003; font-size: 13px; }
+  .ovpop h3 { margin: 0 0 .3rem; display: flex; align-items: center; gap: .5rem; font-size: 14px; }
+  .ovpop ul { margin: .2rem 0 .4rem; padding-left: 1.1rem; }
+  .ovpop li.bad { color: var(--bad); }
+  .ovpop .st { white-space: nowrap; font-size: 11px; font-weight: 600; padding: .05rem .45rem; border-radius: 999px; border: 1px solid; }
+  .ovpop .st.ok { color: var(--ok); } .ovpop .st.bad { color: var(--bad); } .ovpop .st.off, .ovpop .st.wait { color: var(--muted); }
+  .ovpanel { border: 1px solid var(--line); border-radius: 10px; padding: .8rem 1.1rem; margin-bottom: 1rem; min-height: 4.5rem; }
+  .ovpanel h3 { margin: 0 0 .4rem; display: flex; align-items: center; gap: .5rem; }
+  .ovpanel ul { margin: .2rem 0 .4rem; padding-left: 1.2rem; }
+  .ovpanel li.bad { color: var(--bad); }
+  .ovpanel .st { white-space: nowrap; font-size: 11.5px; font-weight: 600; padding: .05rem .5rem; border-radius: 999px; border: 1px solid; }
+  .ovpanel .st.ok { color: var(--ok); } .ovpanel .st.bad { color: var(--bad); } .ovpanel .st.off, .ovpanel .st.wait { color: var(--muted); }
+  .ovpanel table { border-collapse: collapse; }
+  .ovpanel td:last-child { white-space: nowrap; }
+  .ovpanel td { padding: .15rem .8rem .15rem 0; vertical-align: top; }
+</style>
+
+<div class="ovbar">
+  <div class="legend"><span class="l-ok">works</span><span class="l-bad">fails</span><span class="l-off">not set up / off</span></div>
+  <div class="right"><span id="ov-checked">checking providers and MCP servers…</span>
+    <button class="ib" id="ov-recheck" data-tip="Check again" aria-label="Check again">{{icon "refresh"}}</button></div>
+</div>
+<p class="lead">Requests go from left to right. Inside the frame is ProxyLLM; to the left are the clients (API keys), to the right the providers and MCP servers it calls. A chat passes the model filter; each memory expert of the key adds its remembered facts to the prompt before it goes out, and learns from the chat by its own prompt. The same experts are offered to MCP clients as tools. Hover a block to see its path, click it for details.</p>
+
+<div class="graph" id="ov-graph"><div class="canvas" id="ov-canvas"><svg id="ov-svg"></svg></div></div>
+<div class="ovpanel" id="ov-panel"></div>
+
+<div class="card">
+<h3 style="margin-top:0">Connect a client</h3>
+<p>Base URL <code>{{.BaseURL}}</code>, API key from the <a href="/ui/access">Access</a> page. Model names are the ones on the <a href="/ui/models">Models</a> page.</p>
+<p class="muted">Open WebUI: Admin settings → Connections → OpenAI API → add a connection with this URL and key. MCP: Admin settings → External tools → MCP (Streamable HTTP), URL <code>{{.MCPURL}}</code> (or <code>{{.MCPURL}}/&lt;server&gt;</code> for one server) and the same key.</p>
+</div>
+
+<script>
+(function () {
+  const STATUS = { ok: "works", bad: "fails", off: "off", wait: "checking…" };
+  const LANE = -7; // MCP gateway → memory: up the gap left of the gateway
+  const NCOLS = 5, NODE_W = 172, GAP = 14, PAD = 22, HEAD = 40, FT = 30, FP = 14;
+  const graphEl = document.getElementById("ov-graph"), canvas = document.getElementById("ov-canvas"),
+        svg = document.getElementById("ov-svg"), panel = document.getElementById("ov-panel");
+  let G = {{.Graph}}, selected = null, byId = {};
+
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  function box(cls, x, y, w, h, title) {
+    const el = document.createElement("div");
+    el.className = cls;
+    Object.assign(el.style, { left: x + "px", top: y + "px" });
+    if (w != null) Object.assign(el.style, { width: w + "px", height: h + "px" });
+    if (title) el.innerHTML = `<span class="ft">${title}</span>`;
+    canvas.insertBefore(el, svg);
+    return el;
+  }
+
+  // stack the nodes; returns the height
+  function stack(list, groupGap) {
+    let y = 0, prev = null;
+    for (const it of list) {
+      if (prev) y += prev.n.kind !== it.n.kind ? groupGap : GAP;
+      it.y = y; y += it.h; prev = it;
+    }
+    return y;
+  }
+
+  function render() {
+    closePop();
+    canvas.querySelectorAll(".node,.colhead,.grouphead,.frame").forEach(e => e.remove());
+    svg.innerHTML = "";
+    byId = {};
+    const width = Math.max(canvas.parentElement.clientWidth, 1180);
+    const colX = i => PAD + i * (width - 2 * PAD - NODE_W) / (NCOLS - 1);
+    for (const n of G.nodes) {
+      const el = document.createElement("div");
+      el.className = "node " + n.status;
+      el.style.left = colX(n.col) + "px";
+      let html = `<div class="t"><span class="d"></span>${esc(n.title)}</div>`;
+      if (n.sub) html += `<div class="s">${esc(n.sub)}</div>`;
+      for (const r of n.rows || []) html += `<div class="r">${esc(r)}</div>`;
+      if (n.problems && n.problems.length) html += `<div class="p">${esc(n.problems[0])}</div>`;
+      el.innerHTML = html;
+      el.addEventListener("mouseenter", () => { focus(n.id); if (selected === n.id) clearTimeout(popTimer); });
+      el.addEventListener("mouseleave", () => { focus(null); if (selected === n.id) laterClose(); });
+      el.addEventListener("click", e => { e.stopPropagation(); select(n.id); });
+      canvas.appendChild(el);
+      byId[n.id] = { n, el, h: el.offsetHeight, y: 0 };
+    }
+    const items = Object.values(byId);
+    const of = (col, band) => items.filter(it => it.n.col === col && it.n.band === band && it.n.kind !== "expert");
+    const fx = colX(1) - FP - 10, fw = colX(3) + NODE_W + FP + 10 - fx;
+    const GH = 18; // room for the "Providers" / "MCP servers" heading upstream
+
+    // three rows, each inside its frame: the LLM proxy (band 0), memory
+    // (band 1) and the MCP gateway (band 2); upstream blocks line up with
+    // the row they serve
+    // the experts sit in rows under the memory block, centred in the frame;
+    // returns the height they add
+    const expertRows = from => {
+      const list = items.filter(it => it.n.kind === "expert");
+      if (!list.length) return 0;
+      // right of the entry blocks, so the links coming up from the MCP
+      // gateway keep a free lane on the left
+      const left = colX(1) + 16, right = fx + fw - 14;
+      const step = NODE_W + GAP, per = Math.max(1, Math.floor((right - left + GAP) / step));
+      let y = from + 36;
+      for (let i = 0; i < list.length; i += per) {
+        const row = list.slice(i, i + per), x0 = (left + right) / 2 - (row.length * step - GAP) / 2;
+        row.forEach((it, j) => { it.y = y; it.el.style.left = (x0 + j * step) + "px"; });
+        y += Math.max(...row.map(it => it.h)) + GAP * 2;
+      }
+      return y - GAP * 2 - from;
+    };
+    let y = HEAD + FT;                       // inside the outer frame, under its title
+    const bands = [];
+    for (const band of [0, 1, 2]) {
+      const top = y + FT;                    // under the inner frame's title
+      let h = 0;
+      const lists = [1, 2, 3, 4].map(c => of(c, band));
+      lists.forEach((list, i) => { h = Math.max(h, stack(list, GAP * 2) + (i === 3 && list.length ? GH : 0)); });
+      h = Math.max(h, 40);
+      lists.forEach((list, i) => {
+        const hs = list.length ? list[list.length - 1].y + list[list.length - 1].h : 0;
+        const off = i === 3 ? top + GH : top + (h - hs) / 2;
+        for (const it of list) it.y += off;
+      });
+      if (band === 1) h += expertRows(top + h);
+      bands.push({ top: y, bottom: top + h + FP });
+      y = top + h + FP + GAP;
+    }
+    const outerBottom = bands[2].bottom + FP;
+    // clients: centred on the whole proxy
+    const keys = of(0, -1), kh = stack(keys, GAP);
+    for (const it of keys) it.y += HEAD + (outerBottom - HEAD - kh) / 2;
+    for (const it of items) it.el.style.top = it.y + "px";
+
+    // frames and headings
+    box("frame outer", fx, HEAD, fw, outerBottom - HEAD, "ProxyLLM");
+    box("frame inner", fx + 10, bands[0].top, fw - 20, bands[0].bottom - bands[0].top, "LLM proxy · /v1");
+    box("frame inner", fx + 10, bands[1].top, fw - 20, bands[1].bottom - bands[1].top, "Memory · built in");
+    box("frame inner", fx + 10, bands[2].top, fw - 20, bands[2].bottom - bands[2].top, "MCP gateway · /mcp");
+    for (const [i, name] of [[0, "Clients"], [4, "Upstream"]]) {
+      const h = box("colhead", colX(i), 14); h.textContent = name;
+    }
+    for (const band of [0, 2]) {
+      const list = of(4, band);
+      if (list.length) {
+        const gh = box("grouphead", colX(4), list[0].y - GH);
+        gh.textContent = band === 0 ? "Providers" : "MCP servers";
+      }
+    }
+    const height = Math.max(outerBottom, ...items.map(it => it.y + it.h)) + PAD;
+    canvas.style.height = height + "px";
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    svg.setAttribute("width", width); svg.setAttribute("height", height);
+    drawEdges();
+    focus(null);
+    showPanel();
+  }
+
+  function edgeStatus(e) {
+    const a = byId[e.from].n.status, b = byId[e.to].n.status;
+    if (a === "off" || b === "off") return "off";
+    if (b === "bad") return "bad";
+    if (a === "wait" || b === "wait") return "wait";
+    return "ok";
+  }
+
+  // spread the ends of the edges over a node's side, ordered by the other end
+  function ports(list, side) {
+    const groups = {};
+    for (const e of list) (groups[e[side]] ||= []).push(e);
+    for (const [id, es] of Object.entries(groups)) {
+      const it = byId[id], other = side === "from" ? "to" : "from";
+      es.sort((p, q) => byId[p[other]].y - byId[q[other]].y);
+      const span = Math.min(it.h - 16, 14 * (es.length - 1));
+      es.forEach((e, i) => { e["_" + side] = it.y + it.h / 2 - span / 2 + (es.length > 1 ? span * i / (es.length - 1) : 0); });
+    }
+  }
+
+  function drawEdges() {
+    const es = G.edges.filter(e => byId[e.from] && byId[e.to]);
+    const down = e => byId[e.to].n.kind === "expert";
+    ports(es.filter(e => !down(e)), "from"); ports(es.filter(e => !down(e)), "to");
+    const ns = "http://www.w3.org/2000/svg", items = Object.values(byId);
+    let lane = 0;
+    for (const e of es) {
+      const a = byId[e.from], b = byId[e.to];
+      if (down(e)) {
+        // from the bottom of the memory block to the top of the expert
+        const x1 = parseFloat(a.el.style.left) + NODE_W / 2, y1 = a.y + a.h;
+        const x2 = parseFloat(b.el.style.left) + NODE_W / 2, y2 = b.y, my = (y1 + y2) / 2;
+        const p = document.createElementNS(ns, "path");
+        p.setAttribute("d", `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`);
+        p.setAttribute("class", edgeStatus(e));
+        svg.appendChild(p);
+        e._el = [p];
+        continue;
+      }
+      const x1 = parseFloat(a.el.style.left) + NODE_W, x2 = parseFloat(b.el.style.left);
+      const y1 = e._from, y2 = e._to;
+      if (e.from === "mcp" && e.to === "memory") {
+        // out of the gateway's left side, up the gap next to the frame's
+        // edge, then right into memory: the experts' row keeps nearly the
+        // whole width
+        const xl = parseFloat(a.el.style.left), xv = xl + LANE, ys = a.y + 12, r = 5;
+        const p = document.createElementNS(ns, "path");
+        p.setAttribute("d", `M${xl},${ys} L${xv + r},${ys} Q${xv},${ys} ${xv},${ys - r} L${xv},${y2 + r} Q${xv},${y2} ${xv + r},${y2} L${x2},${y2}`);
+        p.setAttribute("class", edgeStatus(e));
+        svg.appendChild(p);
+        e._el = [p];
+        if (e.label) {
+          const t = document.createElementNS(ns, "text");
+          t.setAttribute("x", xv + 10); t.setAttribute("y", y2 - 6); t.setAttribute("text-anchor", "start");
+          t.textContent = e.label;
+          svg.appendChild(t);
+          e._el.push(t);
+        }
+        continue;
+      }
+      // blocks of the columns in between that a direct curve would cross
+      const lo = Math.min(y1, y2) - 8, hi = Math.max(y1, y2) + 8;
+      const block = items.filter(it => it.n.col > a.n.col && it.n.col < b.n.col && it.y < hi && it.y + it.h > lo);
+      let d;
+      if (!block.length) {
+        const dx = Math.max(40, (x2 - x1) / 2);
+        d = `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
+      } else {
+        const top = Math.min(...block.map(i => i.y)), bottom = Math.max(...block.map(i => i.y + i.h));
+        const l = 6 * lane++, wy = (y1 + y2) / 2 > (top + bottom) / 2 ? bottom + 12 + l : top - 12 - l;
+        const lx = Math.min(...block.map(i => parseFloat(i.el.style.left))) - 10, rx = Math.max(...block.map(i => parseFloat(i.el.style.left))) + NODE_W + 10;
+        const d1 = Math.max(24, (lx - x1) / 2), d2 = Math.max(24, (x2 - rx) / 2);
+        d = `M${x1},${y1} C${x1 + d1},${y1} ${lx - d1},${wy} ${lx},${wy} L${rx},${wy} C${rx + d2},${wy} ${x2 - d2},${y2} ${x2},${y2}`;
+      }
+      const p = document.createElementNS(ns, "path");
+      p.setAttribute("d", d);
+      p.setAttribute("class", edgeStatus(e));
+      svg.appendChild(p);
+      e._el = [p];
+      if (e.label) {
+        const len = p.getTotalLength(), m = p.getPointAtLength(len / 2);
+        const t = document.createElementNS(ns, "text");
+        t.setAttribute("x", m.x); t.setAttribute("y", m.y - 5); t.setAttribute("text-anchor", "middle");
+        t.textContent = e.label;
+        svg.appendChild(t);
+        e._el.push(t);
+      }
+    }
+    G._edges = es;
+  }
+
+  // the edges and nodes on the paths through id: a key follows its own
+  // requests, any other block everything that reaches it and that it reaches
+  function pathOf(id) {
+    const edges = new Set(), nodes = new Set([id]);
+    const n = byId[id].n;
+    if (n.kind === "key" && id !== "key:none") {
+      const k = Number(id.slice(4));
+      for (const e of G._edges || []) if ((e.keys || []).includes(k)) { edges.add(e); nodes.add(e.from); nodes.add(e.to); }
+      return { edges, nodes };
+    }
+    // only the keys whose requests pass this block
+    const ks = new Set();
+    for (const e of G._edges || []) if (e.from === id || e.to === id) (e.keys || []).forEach(k => ks.add(k));
+    const passes = e => !ks.size || (e.keys || []).some(k => ks.has(k));
+    for (const dir of ["to", "from"]) {
+      const other = dir === "to" ? "from" : "to";
+      const queue = [id], seen = new Set([id]);
+      while (queue.length) {
+        const cur = queue.shift();
+        for (const e of G._edges || []) if (e[other] === cur && passes(e)) {
+          edges.add(e); nodes.add(e[dir]);
+          if (!seen.has(e[dir])) { seen.add(e[dir]); queue.push(e[dir]); }
+        }
+      }
+    }
+    return { edges, nodes };
+  }
+
+  function focus(id) {
+    const target = id || selected;
+    graphEl.classList.toggle("focus", !!target);
+    for (const e of G._edges || []) e._el.forEach(x => x.classList.remove("hl"));
+    for (const it of Object.values(byId)) it.el.classList.remove("hl");
+    if (!target || !byId[target]) return;
+    const { edges, nodes } = pathOf(target);
+    for (const e of edges) e._el.forEach(x => x.classList.add("hl"));
+    for (const nid of nodes) byId[nid] && byId[nid].el.classList.add("hl");
+  }
+
+  // the popup of a clicked block; it closes when the cursor leaves both the
+  // block and the popup
+  let pop = null, popTimer = null;
+  function closePop() {
+    clearTimeout(popTimer);
+    if (pop) pop.remove();
+    pop = null; selected = null;
+    for (const it of Object.values(byId)) it.el.classList.remove("sel");
+    focus(null);
+  }
+  function laterClose() { clearTimeout(popTimer); popTimer = setTimeout(closePop, 200); }
+  function select(id) {
+    closePop();
+    const it = byId[id];
+    if (!it) return;
+    const n = it.n;
+    selected = id;
+    it.el.classList.add("sel");
+    let h = `<h3><span>${esc(n.title)}</span><span class="st ${n.status}">${STATUS[n.status]}</span></h3>`;
+    if (n.sub) h += `<div class="muted">${esc(n.sub)}</div>`;
+    if (n.problems && n.problems.length) h += `<ul>${n.problems.map(p => `<li class="${n.status === "bad" ? "bad" : ""}">${esc(p)}</li>`).join("")}</ul>`;
+    const details = n.details || [];
+    if (details.length) h += `<ul class="muted">${details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>`;
+    if (n.link) h += `<a href="${esc(n.link)}">${esc(n.linkText || "Open")} →</a>`;
+    pop = document.createElement("div");
+    pop.className = "ovpop";
+    pop.innerHTML = h;
+    pop.addEventListener("mouseenter", () => clearTimeout(popTimer));
+    pop.addEventListener("mouseleave", laterClose);
+    pop.addEventListener("click", e => e.stopPropagation());
+    canvas.appendChild(pop);
+    const x = parseFloat(it.el.style.left), w = pop.offsetWidth, cw = canvas.offsetWidth;
+    pop.style.left = (x + NODE_W + 8 + w <= cw ? x + NODE_W + 8 : Math.max(4, x - w - 8)) + "px";
+    pop.style.top = Math.max(4, Math.min(it.y, canvas.offsetHeight - pop.offsetHeight - 4)) + "px";
+    focus(null);
+  }
+
+  function showPanel() {
+    const byStep = (a, b) => a.step - b.step;
+    const bad = G.nodes.filter(n => n.status === "bad").sort(byStep), off = G.nodes.filter(n => n.status === "off").sort(byStep);
+    let h;
+    if (!G.live) h = `<h3>Checking…</h3><div class="muted">Asking each provider and MCP server whether it answers.</div>`;
+    else if (!bad.length && !off.length) h = `<h3><span class="st ok">works</span> Everything is set up and answers</h3><div class="muted">Hover a block to see its path, click it for details.</div>`;
+    else h = `<h3>Needs attention</h3>`;
+    const row = n => `<tr><td><span class="st ${n.status}">${STATUS[n.status]}</span></td><td><b>${esc(n.title)}</b></td>
+      <td>${esc((n.problems || [])[0] || "")}</td><td>${n.link ? `<a href="${esc(n.link)}">${esc(n.linkText || "Open")}</a>` : ""}</td></tr>`;
+    if (bad.length || off.length) h += `<table>${bad.map(row).join("")}${off.map(row).join("")}</table>`;
+    panel.innerHTML = h;
+  }
+
+  async function check() {
+    const btn = document.getElementById("ov-recheck"), label = document.getElementById("ov-checked");
+    btn.disabled = true; label.textContent = "checking providers and MCP servers…";
+    try {
+      const r = await fetch("/ui/overview/status", { headers: { Accept: "application/json" } });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.message || r.status);
+      G = data; render();
+      label.textContent = "checked " + G.checked;
+    } catch (e) {
+      label.textContent = "check failed";
+      if (window.toast) toast("Check failed: " + e.message, false);
+    } finally { btn.disabled = false; }
+  }
+
+  graphEl.addEventListener("click", closePop);
+  document.getElementById("ov-recheck").addEventListener("click", check);
+  let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 120); });
+  render();
+  check();
+})();
+</script>
+{{end}}

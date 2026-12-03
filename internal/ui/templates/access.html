@@ -1,0 +1,130 @@
+{{define "content"}}
+<div class="top">
+  <h3 style="margin:0">API keys</h3>
+  <div class="actions"><button class="primary" data-open="add-key">{{icon "plus"}} Create key</button></div>
+</div>
+<p class="lead small">A key opens every enabled model, the MCP servers ticked for it and — when memory is on — its memory experts. New MCP servers are not allowed to any key until ticked.</p>
+
+<table class="list">
+  <thead><tr><th></th><th>Name</th><th>Key</th><th>Memory experts</th><th>MCP servers</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+  <tbody>
+  {{range $k := .Keys}}
+  <tr {{if not $k.Enabled}}class="off"{{end}}>
+    <td style="width:1%"><span class="dot {{if $k.Enabled}}ok{{end}}" data-tip="{{if $k.Enabled}}enabled{{else}}disabled{{end}}"></span></td>
+    <td><b>{{$k.Name}}</b></td>
+    <td><span class="mono">{{$k.Hint}}</span></td>
+    <td>{{range $k.MemoryExperts}}<span class="badge">{{.}}</span> {{else}}<span class="muted">—</span>{{end}}{{if and $k.MemoryExperts (not $.MemoryOn)}} <span class="badge" data-tip="memory is switched off">off</span>{{end}}</td>
+    <td class="wrap">{{if $k.MemoryTools}}<span class="badge">memory</span> {{end}}{{if $k.AdminTools}}<span class="badge" data-tip="the model may change memory settings and experts">admin</span> {{end}}{{range $s := $.Servers}}{{if has $k.Servers $s.ID}}<span class="badge" {{if not $s.Enabled}}style="opacity:.5" data-tip="server disabled"{{end}}>{{$s.Name}}</span> {{end}}{{end}}{{if and (not $k.MemoryTools) (not $k.AdminTools) (not $k.Servers)}}<span class="muted">—</span>{{end}}</td>
+    <td class="muted">{{when $k.Created}}</td>
+    <td class="muted">{{when $k.LastUsed}}</td>
+    <td class="act">
+      <button class="ib" data-open="access-{{$k.ID}}" data-tip="Memory experts and MCP servers" aria-label="Access">{{icon "shield"}}</button>
+      <form method="post" action="/ui/keys/{{$k.ID}}/toggle">
+        <input type="hidden" name="enabled" value="{{if $k.Enabled}}0{{else}}1{{end}}">
+        <button class="ib {{if $k.Enabled}}on{{end}}" data-tip="{{if $k.Enabled}}Disable{{else}}Enable{{end}}" aria-label="{{if $k.Enabled}}Disable{{else}}Enable{{end}}">{{icon "power"}}</button>
+      </form>
+      <form method="post" action="/ui/keys/{{$k.ID}}/delete" data-confirm="Delete key {{$k.Name}}? Clients using it stop working."><button class="ib danger" data-tip="Delete" aria-label="Delete">{{icon "trash"}}</button></form>
+    </td>
+  </tr>
+  {{else}}
+  <tr><td colspan="8" class="empty">No keys yet — <a href="#" data-open="add-key">create one</a>.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+
+
+{{if .NewKey}}
+<dialog id="new-key">
+  <div class="dh"><h3>New key</h3><button type="button" class="ib" data-close aria-label="Close">{{icon "x"}}</button></div>
+  <div class="db">
+    <p style="margin-top:0">Copy it now — it is stored only as a hash and will not be shown again.</p>
+    <div class="row"><code class="newkey-val" id="new-key-val">{{.NewKey}}</code></div>
+  </div>
+  <div class="df"><button type="button" onclick="copyText(document.getElementById('new-key-val').textContent, this)">Copy</button><button type="button" class="primary" data-close>Done</button></div>
+</dialog>
+<script>document.getElementById('new-key').showModal()</script>
+{{end}}
+
+<dialog id="add-key">
+  <form method="post" action="/ui/keys">
+    <div class="dh"><h3>Create API key</h3><button type="button" class="ib" data-close aria-label="Close">{{icon "x"}}</button></div>
+    <div class="db">
+      <label class="f"><span>Name</span><input type="text" name="name" placeholder="e.g. open-webui" required>
+        <span class="hint">the key itself is shown once after creating</span></label>
+    </div>
+    <div class="df"><button type="button" data-close>Cancel</button><button class="primary">Create</button></div>
+  </form>
+</dialog>
+
+{{range $k := .Keys}}
+<dialog id="access-{{$k.ID}}">
+  <form method="post" action="/ui/keys/{{$k.ID}}/access">
+    <div class="dh"><h3>Access of {{$k.Name}}</h3><button type="button" class="ib" data-close aria-label="Close">{{icon "x"}}</button></div>
+    <div class="db">
+      <div class="f"><b class="small">Memory experts{{if not $.MemoryOn}} <span class="badge">memory is off</span>{{end}}</b>
+        {{range $b := $.Experts}}<label class="check"><input type="checkbox" name="memory_expert" value="{{$b.Name}}" {{if hasStr $k.MemoryExperts $b.Name}}checked{{end}}> {{$b.Name}}{{if $b.Description}} <span class="muted small">{{$b.Description}}</span>{{end}}</label>{{end}}
+        <span class="hint">Each ticked expert learns from this key's chats (by its own prompt) and adds its relevant facts to them. None: no memory.</span></div>
+      <div class="f"><b class="small">MCP servers</b>
+        <label class="check" {{if not $.MemoryOn}}style="opacity:.5"{{end}}><input type="checkbox" name="memory_tools" value="1" {{if $k.MemoryTools}}checked{{end}}> memory <span class="muted small">built-in, works on the key's experts</span></label>
+        <label class="check"><input type="checkbox" name="admin_tools" value="1" {{if $k.AdminTools}}checked{{end}}> admin <span class="muted small">built-in: the model may change memory settings and create or edit experts — logged, revert on Memory → Settings</span></label>
+        {{range $s := $.Servers}}
+        <label class="check" {{if not $s.Enabled}}style="opacity:.5"{{end}}><input type="checkbox" name="server" value="{{$s.ID}}" {{if has $k.Servers $s.ID}}checked{{end}}> {{$s.Name}}{{if not $s.Enabled}} <span class="muted small">disabled</span>{{end}}</label>
+        {{end}}
+      </div>
+    </div>
+    <div class="df"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
+  </form>
+</dialog>
+{{end}}
+
+<div class="top" style="margin-top:2rem">
+  <h3 style="margin:0">UI users</h3>
+  <div class="actions"><button class="primary" data-open="add-user">{{icon "plus"}} Add user</button></div>
+</div>
+<p class="lead small">Every user is an administrator. Locked out? <code>proxyllm reset-admin [username]</code> inside the container sets the password back to <code>admin</code>, to be changed at the next login.</p>
+<table class="list">
+  <thead><tr><th>Username</th><th>Created</th><th></th></tr></thead>
+  <tbody>
+  {{range $u := .Users}}
+  <tr>
+    <td><b>{{$u.Username}}</b>{{if eq $u.Username $.User}} <span class="muted">(you)</span>{{end}}{{if $u.MustChange}} <span class="badge" data-tip="has to set a new password at the next login">default password</span>{{end}}</td>
+    <td class="muted">{{when $u.Created}}</td>
+    <td class="act">
+      <button class="ib" data-open="password-{{$u.ID}}" data-tip="Set password" aria-label="Set password">{{icon "lock"}}</button>
+      {{if ne $u.Username $.User}}<form method="post" action="/ui/users/{{$u.ID}}/delete" data-confirm="Delete user {{$u.Username}}?"><button class="ib danger" data-tip="Delete" aria-label="Delete">{{icon "trash"}}</button></form>{{end}}
+    </td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+
+<details class="card optional" style="margin-top:2.5rem"><summary><b>Different experts for different chats in Open WebUI</b></summary>
+<p>All experts ticked for a key work on every chat of that key. For chats with another set of experts, create another key with that set and add one Open WebUI connection per key, all with the same URL. Give each connection a <b>Prefix ID</b> (e.g. <code>health</code>): the model picker then shows <code>health.deepseek/…</code>, and Open WebUI removes the prefix before sending, so ProxyLLM receives the plain model name with that key.</p>
+<p class="muted">Other clients can also choose the experts per request with the <code>X-Memory-Expert</code> header (comma-separated names).</p>
+</details>
+
+<dialog id="add-user">
+  <form method="post" action="/ui/users">
+    <div class="dh"><h3>Add user</h3><button type="button" class="ib" data-close aria-label="Close">{{icon "x"}}</button></div>
+    <div class="db">
+      <label class="f"><span>Username</span><input type="text" name="username" autocomplete="off" required></label>
+      <label class="f"><span>Password</span><input type="password" name="password" minlength="{{.MinLen}}" autocomplete="new-password" required>
+        <span class="hint">at least {{.MinLen}} characters</span></label>
+    </div>
+    <div class="df"><button type="button" data-close>Cancel</button><button class="primary">Add</button></div>
+  </form>
+</dialog>
+
+{{range $u := .Users}}
+<dialog id="password-{{$u.ID}}">
+  <form method="post" action="/ui/users/{{$u.ID}}/password">
+    <div class="dh"><h3>Password of {{$u.Username}}</h3><button type="button" class="ib" data-close aria-label="Close">{{icon "x"}}</button></div>
+    <div class="db">
+      <label class="f"><span>New password</span><input type="password" name="password" minlength="{{$.MinLen}}" autocomplete="new-password" required>
+        <span class="hint">at least {{$.MinLen}} characters{{if eq $u.Username $.User}}; you will log in again{{else}}; the user's sessions end{{end}}</span></label>
+    </div>
+    <div class="df"><button type="button" data-close>Cancel</button><button class="primary">Set password</button></div>
+  </form>
+</dialog>
+{{end}}
+{{end}}

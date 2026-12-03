@@ -1,0 +1,31 @@
+# ProxyLLM: docker compose up -d, then open http://localhost:4000/
+# (first login admin / admin, a new password is required right away).
+# Variables come from .env (IMAGE_TAG, HOST_BIND, HOST_PORT); override them there or in your
+# deploy tool. Settings, keys and providers are set in the UI and stored in the data volume.
+name: proxyllm
+
+services:
+  proxyllm:
+    image: ghcr.io/sergentum/proxyllm:${IMAGE_TAG:-latest}
+    pull_policy: always   # a redeploy picks up the newest image for the tag
+    restart: unless-stopped
+    ports:
+      # Keep it private: 127.0.0.1, a VPN address, or behind a reverse proxy with TLS.
+      - "${HOST_BIND:-127.0.0.1}:${HOST_PORT:-4000}:4000"
+    volumes:
+      # A named volume; a host folder (./data:/data) works too, the entrypoint fixes its owner.
+      - proxyllm-data:/data
+    extra_hosts:
+      # Lets ProxyLLM reach Ollama / LM Studio on the Docker host: http://host.docker.internal:11434/v1
+      - "host.docker.internal:host-gateway"
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    # Only for the entrypoint (runs as root to chown /data, then drops to the app user).
+    cap_add: [CHOWN, SETUID, SETGID]
+    mem_limit: 128m
+
+volumes:
+  proxyllm-data:

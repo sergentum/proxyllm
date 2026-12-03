@@ -1,0 +1,51 @@
+{{define "content"}}
+{{template "memnav" .}}
+<div class="top">
+  <form method="get" action="/ui/memory/facts" class="row" style="flex:1">
+    <select name="expert" onchange="this.form.submit()" aria-label="Expert">{{range .Experts}}<option value="{{.Name}}" {{if eq .Name $.Expert}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+    <input type="search" name="q" value="{{.Query}}" placeholder="search by meaning" style="flex:0 1 22rem">
+    <label class="check" style="margin:0"><input type="checkbox" name="core" value="1" {{if .CoreOnly}}checked{{end}} onchange="this.form.submit()"> core only</label>
+    <button>Search</button>
+    {{if .Query}}<a href="/ui/memory/facts?expert={{.Expert}}">clear</a>{{end}}
+  </form>
+  <div class="actions"><button class="primary" data-open="add-fact">{{icon "plus"}} Add fact</button></div>
+</div>
+<p class="lead small">{{if .Query}}{{len .Facts}} found — closest first, with similarity.{{else}}{{len .Facts}} facts — newest first.{{end}} Core facts ({{icon "star"}}) go into every chat of the expert; the others when they are close to the user's message.</p>
+<table class="list">
+  <thead><tr><th>Fact</th><th>Id</th><th>Date</th>{{if .Query}}<th class="num">Similarity</th>{{end}}<th></th></tr></thead>
+  <tbody>
+  {{range $f := .Facts}}
+  <tr>
+    <td class="wrap">{{if $f.Core}}<span class="badge blue">core</span> {{end}}{{$f.Text}}</td>
+    <td class="mono muted" data-tip="the short id the chat model sees">{{shortID $f.ID}}</td>
+    <td class="muted">{{$f.Date}}</td>
+    {{if $.Query}}<td class="num">{{score $f.Score}}</td>{{end}}
+    <td class="act">
+      <a href="/ui/memory/facts/{{$f.ID}}" class="ib" data-tip="History" aria-label="History">{{icon "history"}}</a>
+      <form method="post" action="/ui/memory/facts/{{$f.ID}}/core">
+        {{if $f.Core}}<input type="hidden" name="core" value="0"><button class="ib star" data-tip="Core — click to unmark" aria-label="Unmark core">{{icon "star"}}</button>
+        {{else}}<input type="hidden" name="core" value="1"><button class="ib" data-tip="Mark core: add to every chat" aria-label="Mark core">{{icon "star"}}</button>{{end}}
+      </form>
+      <form method="post" action="/ui/memory/facts/{{$f.ID}}/delete" data-confirm="Delete this fact?"><button class="ib danger" data-tip="Delete" aria-label="Delete">{{icon "trash"}}</button></form>
+    </td>
+  </tr>
+  {{else}}
+  <tr><td colspan="5" class="empty">Nothing here.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+
+<dialog id="add-fact">
+  <form method="post" action="/ui/memory/facts" data-busy>
+    <div class="dh"><h3>Add fact</h3><button type="button" class="ib" data-close aria-label="Close">{{icon "x"}}</button></div>
+    <div class="db">
+      <label class="f"><span>Expert</span><select name="expert">{{range .Experts}}<option value="{{.Name}}" {{if eq .Name $.Expert}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <label class="f"><span>Text</span><input type="text" name="text" placeholder="e.g. I am allergic to peanuts" maxlength="1500" required>
+        <span class="hint">Goes through the same extraction as chat messages: worded as a fact about the user and merged with a stored fact on the same subject. Takes a few seconds.</span></label>
+      <label class="check"><input type="checkbox" name="core" value="1"> Core — add it to every chat of the expert</label>
+    </div>
+    <div class="df"><button type="button" data-close>Cancel</button><button class="primary">{{icon "plus"}} Add</button></div>
+  </form>
+</dialog>
+<script>document.querySelector('#add-fact form').addEventListener('submit', e => e.target.querySelector('button.primary').classList.add('busy'));</script>
+{{end}}

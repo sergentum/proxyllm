@@ -1,0 +1,172 @@
+{{define "content"}}
+<style>
+  #models th.s { cursor: pointer; user-select: none; }
+  #models th.s:hover { color: var(--fg); }
+  #models th.s::after { content: ' ↕'; opacity: .35; }
+  #models th.s.asc::after { content: ' ↑'; opacity: 1; }
+  #models th.s.desc::after { content: ' ↓'; opacity: 1; }
+  #models tr.f th { padding-top: 0; text-transform: none; letter-spacing: 0; font-weight: 400; }
+  #models tr.f input, #models tr.f select { width: 100%; padding: .25rem .4rem; font-size: 12.5px; }
+  #models td { padding-top: .3rem; padding-bottom: .3rem; }
+  #models .nm { max-width: 10rem; }
+  #models .mid { max-width: 19rem; }
+  #models .md { max-width: 8.5rem; }
+  #models tr.f select { max-width: 7.5rem; }
+  #models tr.f input[data-num] { width: 6.5rem; }
+  .tablewrap { overflow-x: auto; }
+</style>
+<div class="top">
+  <span class="muted"><b id="usable">{{.Counts.Usable}}</b> of <span id="total">{{.Counts.Total}}</span> available to clients · shown <b id="shown">{{len .Models}}</b></span>
+  <div class="actions">
+    <button type="button" id="reset" data-tip="Clear all filters">{{icon "x"}} Clear filters</button>
+    <button type="button" data-bulk="enable" data-tip="Enable every model the filters show">{{icon "check"}} Enable shown</button>
+    <button type="button" data-bulk="disable" data-tip="Disable every model the filters show">{{icon "power"}} Disable shown</button>
+  </div>
+</div>
+<p class="lead">A disabled model is hidden from <code>/v1/models</code> and requests to it are refused (403). Click a column to sort; type in the row under it to filter. Numbers take <code>&gt;=128k</code>, <code>&lt;1</code>, <code>32k-200k</code>; prices also <code>free</code>.</p>
+
+<div class="tablewrap">
+<table class="list" id="models">
+  <thead>
+  <tr>
+    <th class="s" data-col="state" data-type="text" style="width:5.5rem">On</th>
+    <th class="s" data-col="model" data-type="text">Model (name for clients)</th>
+    <th class="s" data-col="name" data-type="text">Name</th>
+    <th class="s" data-col="provider" data-type="text">Provider</th>
+    <th class="s" data-col="kind" data-type="text">Type</th>
+    <th class="s" data-col="inm" data-type="text">Input</th>
+    <th class="s" data-col="outm" data-type="text">Output</th>
+    <th class="s num" data-col="ctx" data-type="num">Context</th>
+    <th class="s num" data-col="in" data-type="num">$/1M in</th>
+    <th class="s num" data-col="out" data-type="num">$/1M out</th>
+  </tr>
+  <tr class="f">
+    <th><select data-f="state"><option value="">all</option><option value="on" {{if eq .PresetState "enabled"}}selected{{end}}>on</option><option value="off" {{if eq .PresetState "disabled"}}selected{{end}}>off</option><option value="gone" {{if eq .PresetState "unavailable"}}selected{{end}}>gone</option></select></th>
+    <th><input type="search" data-f="model" placeholder="filter" value="{{.PresetQuery}}"></th>
+    <th><input type="search" data-f="name" placeholder="filter"></th>
+    <th><select data-f="provider"><option value="">all</option>{{range .Providers}}<option value="{{.Name}}" {{if eq .Name $.PresetProvider}}selected{{end}}>{{.Name}}</option>{{end}}</select></th>
+    <th><select data-f="kind"><option value="">all</option>{{range .Kinds}}<option>{{.}}</option>{{end}}<option value="-">unknown</option></select></th>
+    <th><select data-f="inm" data-has><option value="">all</option>{{range .InMods}}<option>{{.}}</option>{{end}}<option value="-">unknown</option></select></th>
+    <th><select data-f="outm" data-has><option value="">all</option>{{range .OutMods}}<option>{{.}}</option>{{end}}<option value="-">unknown</option></select></th>
+    <th><input type="search" data-f="ctx" data-num placeholder="e.g. >=128k"></th>
+    <th><input type="search" data-f="in" data-num placeholder="e.g. <1"></th>
+    <th><input type="search" data-f="out" data-num placeholder="e.g. free"></th>
+  </tr>
+  </thead>
+  <tbody>
+  {{range $m := .Models}}
+  <tr data-id="{{$m.ID}}" data-state="{{if not $m.Available}}gone{{else if $m.Enabled}}on{{else}}off{{end}}" data-model="{{$m.ExposedID}}" data-name="{{$m.Name}}"
+      data-provider="{{$m.Provider}}" data-kind="{{if $m.Kind}}{{$m.Kind}}{{else}}-{{end}}" data-inm="{{if $m.InputMods}}{{$m.InputMods}}{{else}}-{{end}}" data-outm="{{if $m.OutputMods}}{{$m.OutputMods}}{{else}}-{{end}}" data-ctx="{{$m.ContextLength}}" data-in="{{priceNum $m.PricePrompt}}" data-out="{{priceNum $m.PriceCompletion}}"
+      data-pon="{{if $m.ProviderOn}}1{{end}}" {{if not $m.Usable}}class="off"{{end}}>
+    <td class="act" style="text-align:left">{{if $m.Available}}<button type="button" class="sw {{if $m.Enabled}}on{{end}}" aria-label="toggle"></button>{{else}}<span class="badge" data-tip="the provider no longer lists it">gone</span>{{end}}</td>
+    <td><span class="mono trunc mid" title="{{$m.ExposedID}}">{{$m.ExposedID}}</span></td>
+    <td><span class="trunc nm muted" title="{{$m.Name}}">{{$m.Name}}</span></td>
+    <td>{{$m.Provider}}{{if not $m.ProviderOn}} <span class="badge" data-tip="provider disabled">off</span>{{end}}</td>
+    <td class="muted">{{if $m.Kind}}{{$m.Kind}}{{else}}—{{end}}</td>
+    <td class="muted small"><span class="trunc md" title="{{mods $m.InputMods}}">{{if $m.InputMods}}{{mods $m.InputMods}}{{else}}—{{end}}</span></td>
+    <td class="muted small"><span class="trunc md" title="{{mods $m.OutputMods}}">{{if $m.OutputMods}}{{mods $m.OutputMods}}{{else}}—{{end}}</span></td>
+    <td class="num">{{ctxLen $m.ContextLength}}</td>
+    <td class="num">{{price $m.PricePrompt}}</td>
+    <td class="num">{{price $m.PriceCompletion}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{if not .Models}}<p class="empty">No models yet — <a href="/ui/providers">add a provider</a>.</p>{{end}}
+<p class="empty" id="nomatch" hidden>Nothing matches the filters.</p>
+
+<script>
+(() => {
+  const table = document.getElementById('models'), body = table.tBodies[0];
+  const rows = [...body.rows], filters = [...table.querySelectorAll('[data-f]')];
+  const $ = id => document.getElementById(id);
+  const mult = { k: 1e3, m: 1e6 };
+  const num = s => { const m = /^([\d.]+)\s*([km]?)$/i.exec(s.trim()); return m ? parseFloat(m[1]) * (mult[m[2].toLowerCase()] || 1) : NaN; };
+  // A number filter: ">=128k", "<1", "32k-200k", "free", or a plain number (= at least).
+  const numTest = expr => {
+    expr = expr.trim().toLowerCase();
+    if (!expr) return null;
+    if (expr === 'free') return v => v === 0;
+    let m = /^([\d.]+[km]?)\s*-\s*([\d.]+[km]?)$/.exec(expr);
+    if (m) { const a = num(m[1]), b = num(m[2]); return v => v >= 0 && v >= a && v <= b; }
+    m = /^(>=|<=|>|<|=)?\s*(.+)$/.exec(expr);
+    const n = num(m[2]);
+    if (isNaN(n)) return () => false;
+    const op = m[1] || '>=';
+    return v => v >= 0 && (op === '>' ? v > n : op === '<' ? v < n : op === '<=' ? v <= n : op === '=' ? v === n : v >= n);
+  };
+  const apply = () => {
+    const tests = filters.map(f => {
+      const col = f.dataset.f, v = f.value;
+      if (!v) return null;
+      if (f.hasAttribute('data-num')) { const t = numTest(v); return t && (r => t(parseFloat(r.dataset[col]))); }
+      if (f.hasAttribute('data-has')) return r => r.dataset[col].split(',').includes(v);
+      if (f.tagName === 'SELECT') return r => r.dataset[col] === v;
+      const words = v.toLowerCase().split(/\s+/).filter(Boolean);
+      return r => { const s = r.dataset[col].toLowerCase(); return words.every(w => s.includes(w)); };
+    }).filter(Boolean);
+    let shown = 0;
+    for (const r of rows) { const ok = tests.every(t => t(r)); r.hidden = !ok; shown += ok; }
+    $('shown').textContent = shown;
+    $('nomatch').hidden = shown > 0 || rows.length === 0;
+    const q = new URLSearchParams();
+    filters.forEach(f => f.value && q.set('f_' + f.dataset.f, f.value));
+    if (sort.col) q.set('sort', (sort.dir < 0 ? '-' : '') + sort.col);
+    history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : ''));
+  };
+  const sort = { col: '', dir: 1 };
+  const doSort = () => {
+    table.querySelectorAll('th.s').forEach(th => { th.classList.toggle('asc', th.dataset.col === sort.col && sort.dir > 0); th.classList.toggle('desc', th.dataset.col === sort.col && sort.dir < 0); });
+    if (!sort.col) return;
+    const isNum = table.querySelector(`th[data-col="${sort.col}"]`).dataset.type === 'num';
+    const key = r => isNum ? parseFloat(r.dataset[sort.col]) : r.dataset[sort.col].toLowerCase();
+    rows.sort((a, b) => {
+      const x = key(a), y = key(b);
+      if (isNum && (x < 0) !== (y < 0)) return x < 0 ? 1 : -1; // unknown values last
+      return (x < y ? -1 : x > y ? 1 : 0) * sort.dir;
+    });
+    body.append(...rows);
+  };
+  table.querySelectorAll('th.s').forEach(th => th.addEventListener('click', () => {
+    sort.dir = sort.col === th.dataset.col ? -sort.dir : (th.dataset.type === 'num' ? -1 : 1);
+    sort.col = th.dataset.col;
+    doSort(); apply();
+  }));
+  filters.forEach(f => f.addEventListener('input', apply));
+  $('reset').addEventListener('click', () => { filters.forEach(f => f.value = ''); apply(); });
+
+  const post = (url, data) => fetch(url, { method: 'POST', headers: { Accept: 'application/json' }, body: new URLSearchParams(data) })
+    .then(r => { if (!r.ok) throw new Error('status ' + r.status); return r.json(); });
+  const counts = j => { $('usable').textContent = j.usable; $('total').textContent = j.total; };
+  const setRow = (r, on) => {
+    if (r.dataset.state === 'gone') return;
+    r.dataset.state = on ? 'on' : 'off';
+    r.querySelector('.sw').classList.toggle('on', on);
+    r.classList.toggle('off', !(on && r.dataset.pon));
+  };
+  body.addEventListener('click', e => {
+    const b = e.target.closest('.sw');
+    if (!b) return;
+    const r = b.closest('tr'), on = r.dataset.state !== 'on';
+    b.disabled = true;
+    post(`/ui/models/${r.dataset.id}/toggle`, { enabled: on ? '1' : '0' })
+      .then(j => { setRow(r, on); counts(j); }).catch(err => alert('Not saved: ' + err.message)).finally(() => b.disabled = false);
+  });
+  document.querySelectorAll('[data-bulk]').forEach(b => b.addEventListener('click', () => {
+    const action = b.dataset.bulk, shown = rows.filter(r => !r.hidden && r.dataset.state !== 'gone');
+    if (!shown.length) return;
+    if (!confirm(`${action === 'enable' ? 'Enable' : 'Disable'} ${shown.length} shown models?`)) return;
+    post('/ui/models/bulk', { action, ids: shown.map(r => r.dataset.id).join(',') })
+      .then(j => { shown.forEach(r => setRow(r, action === 'enable')); counts(j); }).catch(err => alert('Not saved: ' + err.message));
+  }));
+
+  // Filters and sort from the address (kept across reloads).
+  const q = new URLSearchParams(location.search);
+  filters.forEach(f => { const v = q.get('f_' + f.dataset.f); if (v !== null) f.value = v; });
+  const s = q.get('sort');
+  if (s) { sort.dir = s.startsWith('-') ? -1 : 1; sort.col = s.replace(/^-/, ''); doSort(); }
+  apply();
+})();
+</script>
+{{end}}

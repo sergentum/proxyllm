@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ProxyLLM</title>
+<style>
+  :root { color-scheme: light dark; --bg: Canvas; --fg: CanvasText; --line: #8883; --line2: #8885; --muted: #8a8a8a; --accent: #2563eb;
+    --ok: #16a34a; --bad: #dc2626; --soft: #8881; --hover: #8882; --tip: #222; --tipfg: #fff; }
+  * { box-sizing: border-box; }
+  body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; background: var(--bg); color: var(--fg); }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code, .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; }
+
+  header { display: flex; align-items: center; gap: .25rem; padding: 0 1.5rem; height: 52px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 5; }
+  header .brand { font-weight: 700; margin-right: 1.2rem; color: inherit; }
+  header nav { display: flex; gap: .15rem; }
+  header nav a { color: inherit; opacity: .7; padding: .35rem .65rem; border-radius: 6px; white-space: nowrap; }
+  header nav a:hover { opacity: 1; background: var(--hover); text-decoration: none; }
+  header nav a.on { opacity: 1; font-weight: 600; background: var(--soft); }
+  header nav .cnt { display: inline-block; min-width: 1.4em; padding: 0 .4em; margin-left: .2rem; border-radius: 999px; background: var(--soft);
+    border: 1px solid var(--line); font-size: 11.5px; line-height: 1.55; text-align: center; font-weight: 500; font-variant-numeric: tabular-nums; }
+  header nav .cnt.ok { background: #16a34a26; border-color: #16a34a55; }
+  header nav [data-tip]:hover::after { bottom: auto; top: calc(100% + 6px); }
+  header .me { margin-left: auto; display: flex; align-items: center; gap: .4rem; color: var(--muted); }
+  nav.sub { display: flex; gap: .2rem; margin: 0 0 1.2rem; border-bottom: 1px solid var(--line); }
+  nav.sub a { color: inherit; opacity: .7; padding: .4rem .7rem; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  nav.sub a:hover { opacity: 1; text-decoration: none; }
+  nav.sub a.on { opacity: 1; font-weight: 600; border-bottom-color: var(--accent); }
+
+  main { padding: 1.4rem 1.5rem 2rem; max-width: 1280px; }
+  main.wide { max-width: none; }
+  h2 { margin: 0; font-size: 20px; }
+  h3 { font-size: 15px; margin: 1.6rem 0 .5rem; }
+  .top { display: flex; align-items: center; gap: .6rem; margin-bottom: .3rem; }
+  .top .actions { margin-left: auto; display: flex; gap: .4rem; }
+  summary:focus:not(:focus-visible) { outline: none; }
+  .lead .i { width: 14px; height: 14px; vertical-align: -2px; }
+  .lead { color: var(--muted); margin: .2rem 0 1rem; max-width: 900px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12.5px; }
+
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-weight: 600; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+  table.list tbody tr:hover { background: var(--soft); }
+  table.list td { white-space: nowrap; }
+  td.wrap { white-space: normal; }
+  td.act { text-align: right; width: 1%; }
+  td.act form { display: inline; }
+  .trunc { display: inline-block; max-width: 22rem; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+  .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  tr.off td:not(.act) { opacity: .45; }
+  .empty { color: var(--muted); padding: 1.2rem .6rem; }
+
+  input[type=text], input[type=password], input[type=url], input[type=search], input[type=number], select, textarea {
+    font: inherit; padding: .4rem .55rem; border: 1px solid var(--line2); border-radius: 6px; background: transparent; color: inherit; min-width: 0; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid #2563eb55; border-color: var(--accent); }
+  select option, select optgroup { background: Canvas; color: CanvasText; }
+  input[type=number] { width: 7rem; }
+  textarea { width: 100%; min-height: 3.2rem; font-family: ui-monospace, monospace; font-size: 12.5px; overflow-y: hidden; }
+  textarea.tall { min-height: 20rem; }
+  button { font: inherit; padding: .4rem .85rem; border-radius: 6px; border: 1px solid var(--line2); background: transparent; color: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: .35rem; }
+  button:hover { background: var(--hover); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { filter: brightness(1.1); }
+  button.danger { color: var(--bad); }
+  button.ib { padding: .3rem; border-color: transparent; border-radius: 6px; color: var(--muted); }
+  a.ib { display: inline-flex; padding: .3rem; border-radius: 6px; color: var(--muted); vertical-align: middle; }
+  button.ib:hover, a.ib:hover { color: var(--fg); background: var(--hover); text-decoration: none; }
+  button.ib.danger:hover { color: var(--bad); }
+  button.ib.on { color: var(--ok); }
+  button.ib.star { color: #d97706; }
+  .i { width: 16px; height: 16px; flex: none; }
+  form.inline { display: inline; }
+  .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+
+  /* tooltips: data-tip on any element */
+  [data-tip] { position: relative; }
+  [data-tip]:hover::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+    background: var(--tip); color: var(--tipfg); font-size: 12px; font-weight: 400; line-height: 1.3; padding: .25rem .5rem; border-radius: 5px;
+    white-space: nowrap; pointer-events: none; z-index: 20; text-transform: none; letter-spacing: 0; }
+  td.act [data-tip]:hover::after { left: auto; right: 0; transform: none; }
+  .bigsw [data-tip]:hover::after { left: 0; transform: none; }
+
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); vertical-align: middle; }
+  .dot.ok { background: var(--ok); }
+  .dot.bad { background: var(--bad); }
+  .badge { display: inline-block; font-size: 11.5px; padding: 0 .45rem; border-radius: 999px; background: var(--soft); border: 1px solid var(--line); color: inherit; line-height: 1.6; }
+  .badge.ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .badge.blue { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .bad { color: var(--bad); }
+
+  #toasts { position: fixed; top: 64px; right: 1.2rem; z-index: 1000; display: flex; flex-direction: column; gap: .5rem; width: min(400px, calc(100vw - 2.4rem)); }
+  .toast { display: flex; gap: .6rem; align-items: flex-start; padding: .7rem .8rem; border-radius: 10px; background: var(--bg); color: var(--fg);
+    border: 1px solid var(--line2); border-left: 4px solid var(--ok); box-shadow: 0 8px 30px #0003; animation: tin .15s ease-out; }
+  .toast.bad { border-left-color: var(--bad); }
+  .toast .i { margin-top: 1px; color: var(--ok); }
+  .toast.bad .i { color: var(--bad); }
+  .toast .t { flex: 1; word-break: break-word; }
+  .toast button { padding: 0; border: 0; color: var(--muted); }
+  .toast button:hover { background: none; color: var(--fg); }
+  @keyframes tin { from { opacity: 0; transform: translateY(-6px); } }
+  button.busy { opacity: .6; pointer-events: none; }
+  button.busy .i { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .card { padding: 1rem 1.2rem; border: 1px solid var(--line); border-radius: 10px; margin: 0 0 1rem; }
+  .card.optional { border-style: dashed; }
+  .newkey-val { display: block; width: 100%; padding: .6rem .7rem; border: 1px solid var(--line2); border-radius: 6px; background: var(--soft); font-size: 13.5px; user-select: all; word-break: break-all; }
+  pre.fixed { white-space: pre-wrap; background: var(--soft); border: 1px dashed var(--line2); border-radius: 6px; padding: .6rem; font-size: 12px; margin: .3rem 0 1rem; }
+  .grid { display: grid; grid-template-columns: max-content 1fr; gap: .6rem 1rem; align-items: center; max-width: 900px; }
+  .steps li { margin: .35rem 0; }
+  .done { color: var(--ok); }
+  details summary { cursor: pointer; }
+
+  dialog { border: 1px solid var(--line2); border-radius: 12px; padding: 0; width: min(560px, 94vw); background: var(--bg); color: var(--fg); box-shadow: 0 20px 60px #0004; }
+  dialog::backdrop { background: #0006; }
+  dialog .dh { display: flex; align-items: center; padding: .9rem 1.2rem; border-bottom: 1px solid var(--line); }
+  dialog .dh h3 { margin: 0; }
+  dialog .dh button { margin-left: auto; }
+  dialog .db { padding: 1rem 1.2rem; }
+  dialog .df { display: flex; justify-content: flex-end; gap: .5rem; padding: .8rem 1.2rem; border-top: 1px solid var(--line); }
+  label.f, div.f { display: block; margin-bottom: .9rem; }
+  label.f > span:first-child, div.f > span:first-child { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: .25rem; }
+  label.f input:not([type=checkbox]), label.f select, label.f textarea { width: 100%; }
+  .hint { display: block; color: var(--muted); font-size: 12px; margin-top: .25rem; font-weight: 400; line-height: 1.4; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0 1.2rem; }
+  .fields.two { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+  .section { border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.3rem .4rem; margin-bottom: 1.2rem; max-width: 980px; }
+  .section > h3:first-child { margin-top: 0; }
+  .section .lead { margin-top: -.2rem; }
+  table.lastless tbody tr:last-child td { border-bottom: 0; }
+  .bigsw { display: flex; align-items: center; gap: .9rem; margin-bottom: .9rem; }
+  .bigsw .sw { width: 44px; height: 26px; border-radius: 13px; }
+  .bigsw .sw::after { width: 20px; height: 20px; top: 3px; left: 3px; }
+  .bigsw .sw.on::after { left: 21px; }
+  .sw { width: 30px; height: 18px; border-radius: 9px; background: var(--line2); position: relative; border: 0; padding: 0; cursor: pointer; vertical-align: middle; flex: none; }
+  .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .12s; }
+  .sw.on { background: var(--ok); }
+  .sw.on::after { left: 14px; }
+  .sw:hover { background: var(--line2); filter: brightness(1.1); }
+  .sw.on:hover { background: var(--ok); }
+  dl.stat { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1.2rem; margin: 0 0 .9rem; }
+  dl.stat dt { color: var(--muted); }
+  dl.stat dd { margin: 0; }
+  dialog fieldset { border: 0; padding: 0; margin: 0; }
+  dialog table { margin-bottom: 1rem; }
+  .auth { max-width: 340px; margin: 12vh auto 0; padding: 1.6rem; border: 1px solid var(--line); border-radius: 12px; }
+  .auth h2 { margin-bottom: 1rem; }
+  .auth form { display: grid; gap: .6rem; }
+  .auth button { justify-content: center; }
+  .auth + p.muted { text-align: center; }
+  label.check { display: flex; gap: .45rem; align-items: center; margin: .35rem 0; }
+</style>
+</head>
+<body>
+{{if .User}}
+<header>
+  <a class="brand" href="/ui">ProxyLLM</a>
+  <nav>
+    <a href="/ui" {{if eq .Path "/ui" "/ui/"}}class="on"{{end}}>Overview</a>
+    <a href="/ui/providers" {{if eq .Path "/ui/providers"}}class="on"{{end}}>Providers <span class="cnt" data-tip="providers">{{.Nav.Providers}}</span></a>
+    <a href="/ui/models" {{if eq .Path "/ui/models"}}class="on"{{end}}>Models <span class="cnt" data-tip="enabled models">{{.Nav.Models}}</span></a>
+    <a href="/ui/servers" {{if eq .Path "/ui/servers"}}class="on"{{end}}>MCP servers <span class="cnt" data-tip="MCP servers">{{.Nav.Servers}}</span></a>
+    <a href="/ui/memory" {{if hasPrefix .Path "/ui/memory"}}class="on"{{end}}>Memory <span class="cnt {{if .MemoryOn}}ok{{end}}" data-tip="facts{{if not .MemoryOn}} — memory is off{{end}}">{{.Nav.Facts}}</span></a>
+    <a href="/ui/access" {{if eq .Path "/ui/access"}}class="on"{{end}}>Access <span class="cnt" data-tip="{{.Nav.Keys}} API keys + {{.Nav.Users}} UI users">{{.Nav.Keys}} + {{.Nav.Users}}</span></a>
+    <a href="/ui/logs" {{if eq .Path "/ui/logs"}}class="on"{{end}}>Logs</a>
+    <a href="/ui/costs" {{if eq .Path "/ui/costs"}}class="on"{{end}}>Costs</a>
+  </nav>
+  <form method="post" action="/ui/logout" class="me"><span>{{.User}}</span><button class="ib" data-tip="Log out" aria-label="Log out">{{icon "logout"}}</button></form>
+</header>
+{{end}}
+<main {{if or (eq .Path "/ui/models") (eq .Path "/ui") (eq .Path "/ui/") (eq .Path "/ui/logs") (eq .Path "/ui/costs")}}class="wide"{{end}}>
+  {{template "content" .}}
+  <p class="muted small" style="margin-top:2.5rem">ProxyLLM {{.Version}}</p>
+</main>
+<div id="toasts" aria-live="polite"></div>
+<template id="toast-ok">{{icon "check"}}</template>
+<template id="toast-bad">{{icon "alert"}}</template>
+<template id="toast-x">{{icon "x"}}</template>
+<script>
+// toast shows a message top right: success fades after a few seconds, an error stays until closed.
+// copyText copies text to the clipboard. navigator.clipboard exists only on
+// HTTPS and localhost; over plain HTTP (a VPN address) a selected textarea and
+// execCommand do it. near: an element in the open dialog (focus stays there).
+function copyText(text, near) {
+  const done = () => toast('Copied'), fail = () => toast('Copy failed — select the text and press Ctrl/Cmd+C', false);
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(done, fail);
+    return;
+  }
+  const t = document.createElement('textarea');
+  t.value = text;
+  t.setAttribute('readonly', '');
+  t.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;';
+  ((near && near.closest('dialog')) || document.body).appendChild(t);
+  t.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  t.remove();
+  ok ? done() : fail();
+}
+
+function toast(message, ok = true) {
+  const t = document.createElement('div'), tpl = id => document.getElementById(id).innerHTML;
+  t.className = 'toast' + (ok ? '' : ' bad');
+  t.setAttribute('role', ok ? 'status' : 'alert');
+  t.innerHTML = tpl(ok ? 'toast-ok' : 'toast-bad') + '<div class="t"></div><button type="button" aria-label="Close">' + tpl('toast-x') + '</button>';
+  t.querySelector('.t').textContent = message;
+  t.querySelector('button').onclick = () => t.remove();
+  document.getElementById('toasts').append(t);
+  if (ok) setTimeout(() => t.remove(), 5000);
+}
+(() => {
+  {{with .Msg}}toast({{.}}, true);{{end}}
+  {{with .Error}}toast({{.}}, false);{{end}}
+  // A form with data-ajax is sent with fetch; the answer {ok, message} becomes a toast.
+  document.addEventListener('submit', e => {
+    const f = e.target;
+    if (!f.hasAttribute('data-ajax') || e.defaultPrevented) return;
+    e.preventDefault();
+    const b = f.querySelector('button');
+    b?.classList.add('busy');
+    fetch(f.action, { method: 'POST', headers: { Accept: 'application/json' }, body: new URLSearchParams(new FormData(f)) })
+      .then(r => r.ok ? r.json() : Promise.reject(new Error('status ' + r.status)))
+      .then(j => toast(j.message, j.ok)).catch(err => toast('Request failed: ' + err.message, false))
+      .finally(() => b?.classList.remove('busy'));
+  });
+  document.addEventListener('click', e => {
+    const o = e.target.closest('[data-open]');
+    if (o) { e.preventDefault(); document.getElementById(o.dataset.open)?.showModal(); return; }
+    const c = e.target.closest('[data-close]');
+    if (c) { e.preventDefault(); c.closest('dialog').close(); }
+  });
+  document.querySelectorAll('dialog').forEach(d => d.addEventListener('mousedown', e => { if (e.target === d) d.close(); }));
+  document.addEventListener('submit', e => {
+    const m = e.target.dataset.confirm;
+    if (m && !confirm(m)) e.preventDefault();
+  });
+  // A select with data-switch shows the fieldsets of its form whose data-when lists its value.
+  const sw = s => s.form.querySelectorAll('[data-when]').forEach(f => {
+    const on = f.dataset.when.split(' ').includes(s.value); f.hidden = !on; f.disabled = !on;
+  });
+  document.querySelectorAll('select[data-switch]').forEach(s => { s.addEventListener('change', () => sw(s)); sw(s); });
+  // Textareas grow with their text: never smaller than what they hold.
+  const fit = t => { if (!t.offsetParent) return; t.style.height = 'auto'; t.style.height = (t.scrollHeight + t.offsetHeight - t.clientHeight) + 'px'; };
+  const fitAll = () => document.querySelectorAll('textarea').forEach(fit);
+  document.addEventListener('input', e => { if (e.target.matches('textarea')) fit(e.target); });
+  document.addEventListener('click', () => setTimeout(fitAll)); // dialogs and folded sections opened
+  addEventListener('resize', fitAll);
+  fitAll();
+  // ?open=<dialog id> reopens a dialog, with the error of its form inside it.
+  const q = new URLSearchParams(location.search), d = q.get('open') && document.getElementById(q.get('open'));
+  if (d) { d.showModal(); fitAll(); }
+  if (q.has('msg') || q.has('err') || q.has('open')) {
+    ['msg', 'err', 'open'].forEach(k => q.delete(k));
+    history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : ''));
+  }
+})();
+</script>
+</body>
+</html>
+
+{{define "memnav"}}
+<nav class="sub">
+  <a href="/ui/memory/facts" {{if hasPrefix .Path "/ui/memory/facts"}}class="on"{{end}}>Facts</a>
+  <a href="/ui/memory/experts" {{if hasPrefix .Path "/ui/memory/experts"}}class="on"{{end}}>Experts</a>
+  <a href="/ui/memory/settings" {{if eq .Path "/ui/memory/settings"}}class="on"{{end}}>Settings {{if .MemoryOn}}<span class="dot ok"></span>{{else}}<span class="dot"></span>{{end}}</a>
+</nav>
+{{end}}
+
+{{define "callfilter"}}
+<form method="get" action="{{.Path}}" class="row callfilter">
+  <select name="period" onchange="this.form.submit()" aria-label="Period">{{range .Periods}}<option value="{{.ID}}" {{if eq .ID $.Period}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+  <select name="key" onchange="this.form.submit()" aria-label="API key"><option value="">all keys</option><option value="-" {{if eq $.Filter.Key "-"}}selected{{end}}>system (no key)</option>{{range .Choices.Keys}}<option {{if eq . $.Filter.Key}}selected{{end}}>{{.}}</option>{{end}}</select>
+  <select name="purpose" onchange="this.form.submit()" aria-label="Purpose"><option value="">all purposes</option>{{range .Purposes}}<option {{if eq . $.Filter.Purpose}}selected{{end}}>{{.}}</option>{{end}}</select>
+  <select name="model" onchange="this.form.submit()" aria-label="Model" style="max-width:18rem"><option value="">all models</option>{{range .Choices.Models}}<option {{if eq . $.Filter.Model}}selected{{end}}>{{.}}</option>{{end}}</select>
+  <input type="search" name="chat" value="{{.Filter.Chat}}" placeholder="chat id" style="width:16rem">
+  <label class="check" style="margin:0"><input type="checkbox" name="errors" value="1" {{if .Filter.ErrorsOnly}}checked{{end}} onchange="this.form.submit()"> errors only</label>
+  <button>Filter</button>
+  {{if .First}}<a href="{{.Path}}">clear</a>{{end}}
+</form>
+{{end}}
+
+{{define "callpager"}}
+{{if or .Next .Paged}}<div class="row" style="margin:1rem 0">
+  {{if .Paged}}<a href="{{addQuery .Path .First}}">« newest</a>{{end}}
+  {{if .Next}}<a href="{{addQuery .Path .Next}}">older »</a>{{end}}
+</div>{{end}}
+{{end}}

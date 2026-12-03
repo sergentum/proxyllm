@@ -1,0 +1,71 @@
+{{define "content"}}
+<style>
+  .callfilter { flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+  .sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; margin-bottom: 1.4rem; }
+  .sums .card { margin: 0; }
+  .sums h3 { margin: 0 0 .5rem; font-size: 14px; }
+  .sums table { width: 100%; }
+  .sums td, .sums th { padding: .3rem .4rem; }
+  .sums .card { min-width: 0; }
+  .sums td.name { width: 100%; max-width: 0; }
+  .sums td.name span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sums td.name[data-tip]:hover::after { left: 0; transform: none; }
+  .total { display: flex; gap: 2rem; align-items: baseline; margin-bottom: 1rem; }
+  .total b { font-size: 22px; }
+</style>
+
+{{template "callfilter" .}}
+
+
+{{with .Summary}}
+<div class="total">
+  <span><b>{{money .Total.Cost}}</b> <span class="muted">spent</span></span>
+  <span><b>{{.Total.Calls}}</b> <span class="muted">calls</span></span>
+  <span><b>{{.Total.Tokens}}</b> <span class="muted">tokens</span></span>
+  {{if .Total.Unknown}}<span class="muted">{{.Total.Unknown}} calls without a known cost (no usage from the provider and no model price)</span>{{end}}
+</div>
+<div class="sums">
+  <div class="card"><h3>By API key</h3>{{template "sumtable" (dict "Title" "Key" "Rows" .ByKey)}}</div>
+  <div class="card"><h3>By model role</h3>{{template "sumtable" (dict "Title" "Role" "Rows" .ByRole)}}
+    <p class="muted small" style="margin:.5rem 0 0">main — clients' chats and embeddings; embedding and extraction — the memory engine's own calls.</p></div>
+  <div class="card"><h3>By expert</h3>{{template "sumtable" (dict "Title" "Expert" "Rows" .ByExpert)}}
+    <p class="muted small" style="margin:.5rem 0 0">Memory calls only. A call made for several experts is split between them.</p></div>
+  <div class="card"><h3>By model</h3>{{template "sumtable" (dict "Title" "Model" "Rows" .ByModel)}}</div>
+</div>
+{{end}}
+
+<table class="list">
+  <thead><tr><th>Time</th><th>Purpose</th><th>Key</th><th>Experts</th><th>Model</th><th>Chat</th><th class="num">Tokens in</th><th class="num">Tokens out</th><th class="num">USD</th><th class="num">Duration</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {{range $c := .Calls}}
+  <tr>
+    <td class="mono">{{stamp $c.Start}}</td>
+    <td>{{$c.Purpose}}</td>
+    <td>{{if $c.KeyID}}{{$c.KeyName}}{{else}}<span class="muted">system</span>{{end}}</td>
+    <td class="muted">{{join $c.Experts ", "}}</td>
+    <td>{{$c.Model}}</td>
+    <td>{{if $c.ChatID}}<a href="/ui/costs?chat={{$c.ChatID}}&period=all" class="mono">{{printf "%.8s" $c.ChatID}}</a>{{end}}</td>
+    <td class="num">{{$c.PromptTokens}}</td>
+    <td class="num">{{$c.CompletionTokens}}</td>
+    <td class="num">{{usd $c.Cost $c.CostSource}}</td>
+    <td class="num">{{ms $c.Duration}}</td>
+    <td>{{if $c.Failed}}<span class="bad">{{if $c.Error}}{{$c.Error}}{{else}}{{$c.Status}}{{end}}</span>{{else}}<span class="muted">{{$c.Status}}</span>{{end}}</td>
+    <td>{{if $c.HasText}}<a href="/ui/logs?id={{$c.ID}}">texts</a>{{end}}</td>
+  </tr>
+  {{else}}
+  <tr><td colspan="12" class="empty">No calls{{if .First}} match the filter{{end}}.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+
+{{template "callpager" .}}
+{{end}}
+
+{{define "sumtable"}}
+<table class="list">
+  <thead><tr><th>{{.Title}}</th><th class="num">Calls</th><th class="num">Tokens</th><th class="num">USD</th></tr></thead>
+  <tbody>{{range .Rows}}<tr><td class="name" data-tip="{{.Name}}"><span>{{.Name}}</span></td><td class="num">{{.Calls}}</td><td class="num">{{.Tokens}}</td>
+    <td class="num">{{money .Cost}}{{if .Unknown}} <span class="muted" data-tip="{{.Unknown}} calls without a known cost">+?</span>{{end}}</td></tr>
+  {{else}}<tr><td colspan="4" class="empty">Nothing yet.</td></tr>{{end}}</tbody>
+</table>
+{{end}}

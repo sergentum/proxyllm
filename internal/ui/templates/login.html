@@ -1,0 +1,11 @@
+{{define "content"}}
+<div class="auth">
+<h2>Log in to ProxyLLM</h2>
+<form method="post" action="/ui/login">
+  <input type="text" name="username" placeholder="Username" autocomplete="username" required autofocus>
+  <input type="password" name="password" placeholder="Password" autocomplete="current-password" required>
+  <button class="primary">Log in</button>
+</form>
+{{if .FirstStart}}<p class="muted small">First start: <code>admin</code> / <code>admin</code>, you will set your own password right after.</p>{{end}}
+</div>
+{{end}}
