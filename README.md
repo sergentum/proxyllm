@@ -2,19 +2,32 @@
 
 <a href="https://www.buymeacoffee.com/sergentum"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=&slug=sergentum&button_colour=FFDD00&font_colour=000000&font_family=Cookie&outline_colour=000000&coffee_colour=ffffff" alt="Buy me a coffee" height="40"></a>
 
-A small self-hosted gateway for your LLM clients (Open WebUI and anything else
-that speaks the OpenAI API):
+A small self-hosted gateway that sits between your AI clients — Open WebUI,
+opencode, n8n, code editors, anything that speaks the OpenAI API — and
+everything they use: models, tools and a memory of you. Set each thing up once,
+in one place, and every client gets it.
 
-- **One OpenAI-compatible endpoint over several providers** — OpenRouter and any
-  OpenAI-compatible server (Ollama, LM Studio, vLLM, llama.cpp, OpenAI, Groq…).
-  The models of all providers appear in one list.
-- **Model filter** — models are fetched when you add a provider; switch them on
-  and off one by one, all at once, or the ones a search shows.
-- **API keys** for your clients, shown once and stored hashed.
-- **MCP gateway** — your MCP servers behind one endpoint, each API key sees only
-  the servers you allow it.
-- **Long-term memory (optional)** — facts about the user extracted from chats
-  and added to later chats, in separate experts with editable prompts.
+- **Unified model list** — all models of all your providers behind a single
+  OpenAI-compatible endpoint: OpenRouter, OpenAI, Groq, and local servers such
+  as Ollama, LM Studio, vLLM or llama.cpp. Switch models on and off so clients
+  see only the ones you want.
+- **MCP hub** — all your MCP tools (documents, accounting, home automation…)
+  behind one endpoint, for all your clients. Add a server once; tick which API
+  keys may use it.
+- **Memory** — ProxyLLM learns lasting facts about you from your chats and
+  quietly adds the relevant ones to later chats, found by meaning (vector
+  search), so every client knows you without extra prompting. Clients can also
+  search, save and edit facts themselves through built-in MCP tools.
+- **Experts** — specialised memory banks, each serving the purpose you give it:
+  general facts, psychology, finance, your car, anything you want. Each has its
+  own prompts and its own facts, and each API key gets the experts you choose.
+- **Private by design** — all your facts stay on your server, in a local SQLite
+  file. A chat sends the model provider (OpenRouter, for example) only the few
+  facts that matter for that message, never the whole memory, and memory calls
+  to OpenRouter go only to zero-data-retention providers by default. Use local
+  models (Ollama, LM Studio…) and nothing leaves your network at all.
+- **One key per client** — clients never see your provider keys; their own keys
+  are shown once and stored hashed, and costs are tracked per key and model.
 
 One Go binary (~25 MB RAM idle), three SQLite files, an admin UI at `/ui`. No
 external database, no JavaScript build.
@@ -111,6 +124,21 @@ Without memory ProxyLLM is just a proxy and MCP gateway. With memory on:
    newest facts, and its facts closest to the message — each with its date and
    short id (the first 8 characters of the fact id), so the model knows which
    expert a fact comes from and can name it to the memory tools.
+
+**What leaves your server.** Facts are stored only in `memory.db`. A chat carries
+just the expert's core facts (up to 20 by default), its newest ones if you turn
+that on, and the few facts closest to the message (5 by default). The memory
+engine's own calls send the messages it learns from and their closest stored
+facts to the extraction and embedding models. For OpenRouter models those calls
+go only to zero-data-retention providers unless you switch that off; with local
+models for chat, extraction and embeddings, nothing leaves your network.
+
+**No limit on the number of facts** other than your hardware. However many facts
+an expert holds, a chat still gets only the handful above, so prompts don't grow.
+The search compares the message with every fact's vector, kept in RAM: about 6 KB
+per fact with a 1536-dimension embedding model such as `text-embedding-3-small`,
+about 16 KB with a 4096-dimension one. The 128 MB `mem_limit` in `compose.yaml`
+fits roughly 10,000 facts of the smaller kind; raise it for a larger memory.
 
 **Out of the box** a new install has three experts — `general` (lasting facts),
 `psychology` (moods, stress, sleep, what helps) and `finance` (income, spending,
@@ -256,8 +284,7 @@ request; pushes to `main` and `v*` tags also build the image and push `:sha-<sho
 
 ## Not supported
 
-The Anthropic `/v1/messages` format, retries and fallbacks between providers,
-cost tracking, per-key model lists, UI roles.
+The Anthropic `/v1/messages` format.
 
 ## License
 
